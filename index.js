@@ -317,6 +317,21 @@ export function redrawMap(){
             );
             mapctx.strokeStyle = curve.color;
             mapctx.stroke();
+            // Parts of the curve painted a different color, see MapData.paintCurveRange
+            for(const segment of curve.segments ?? []){
+                mapctx.beginPath();
+                mapctx.moveTo(MapData.view.convertX(segment.start.x), MapData.view.convertY(segment.start.z));
+                mapctx.bezierCurveTo(
+                    MapData.view.convertX(segment.h1.x),
+                    MapData.view.convertY(segment.h1.z),
+                    MapData.view.convertX(segment.h2.x),
+                    MapData.view.convertY(segment.h2.z),
+                    MapData.view.convertX(segment.end.x),
+                    MapData.view.convertY(segment.end.z)
+                );
+                mapctx.strokeStyle = segment.color;
+                mapctx.stroke();
+            }
         }
     }
     let curSprite;
@@ -464,6 +479,24 @@ export function redrawMap(){
                 mapctx.stroke();
                 mapctx.fillStyle = '#000';
                 mapctx.fillText(marker.name, markerX - 0.5*tempMeasure.width, markerY + 0.5*tempMeasure.height);
+                break;
+            case 'shuntingLimit':
+                // W5: white half circle with a black outline, the round side facing away from the station
+                if(!(MapData.layers.shuntingLimits && MapData.layers.signage)) break;
+                marker.visible = true;
+                {
+                    const radius = 8*MapData.view.pixelRatio;
+                    const facing = Math.atan2(-marker.direction.z, marker.direction.x); // Map z points up the screen
+                    mapctx.beginPath();
+                    mapctx.arc(markerX, markerY, radius, facing - Math.PI/2, facing + Math.PI/2);
+                    mapctx.closePath();
+                    mapctx.fillStyle = '#fff';
+                    mapctx.strokeStyle = '#000';
+                    mapctx.lineJoin = 'round';
+                    mapctx.lineWidth = 2*MapData.view.pixelRatio;
+                    mapctx.fill();
+                    mapctx.stroke();
+                }
                 break;
             case 'demonstratorSpawn':
                 if(!(MapData.layers.demonstratorExact && MapData.layers.poi)) break;

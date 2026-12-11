@@ -30,6 +30,7 @@ let settingEntries = [
             'Track Type',
             'Track Random',
             'Curve Random',
+            'Signal Logic',
         ],
         state: 'Grade',
         func: state =>{
@@ -74,6 +75,16 @@ let settingEntries = [
                 state: true,
                 func: state =>{
                     MapData.layers.yardSigns = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Shunting Limits',
+                id: 'toggle_shuntingLimits',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.shuntingLimits = state;
                     MapData.view.dirty = true;
                 },
             },

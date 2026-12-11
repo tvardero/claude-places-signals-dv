@@ -5,8 +5,11 @@ import * as Bezier from './bezierlib.js';
 import * as Utils from './utillib.js';
 import {Color} from './colorlib.js';
 import * as Config from './../config.js';
+import * as SignalLogic from './signallogic.js';
 
 export let railTracks = [];
+/** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, shuntingLimits} */
+export let signalLogic = {yards: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: []};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -368,6 +371,18 @@ export function addShopItem(itemData){
 }
 
 export function generateTrackSignage(){
+    // Shunting limit signs, where the shunting limit of each station end ends (W5)
+    signalLogic = SignalLogic.evaluate(railTracks);
+    for(const sign of signalLogic.shuntingLimitSigns){
+        markers.push({
+            type: 'shuntingLimit',
+            position: sign.position,
+            direction: sign.direction,
+            minZoom: 0.15,
+            tooltip: `<h2>Shunting Limit</h2>${SignalLogic.shuntingLimitDistance} meters from the end of the station`,
+            tooltipHitzone: {radius: 10},
+        });
+    }
     let yardMarkers = {};
     for(const railTrack of railTracks){
         let trackZoneData = {};
@@ -606,6 +621,21 @@ export function testTooltip(cursorX, cursorY){
     return bestDistance <= Math.min(Math.max(0.9, 12/view.scale), 120) ? finalTooltip : '';
 }
 
+/**
+ * Paint a part of a curve a different color, without splitting the curve or changing its data.
+ * The part is stored on the curve as `curve.segments`, a list of {start, h1, h2, end, color} that is drawn over it.
+ * @param {Object} curve Curve of a rail track
+ * @param {number} from Meters from the start of the curve
+ * @param {number} to Meters from the start of the curve
+ * @param {string} color
+ */
+export function paintCurveRange(curve, from, to, color){
+    const t0 = Bezier.distanceToT(curve.start, curve.h1, curve.h2, curve.end, from, curve.length);
+    const t1 = Bezier.distanceToT(curve.start, curve.h1, curve.h2, curve.end, to, curve.length);
+    if(t1 <= t0) return;
+    (curve.segments ??= []).push({...Bezier.subCurve(curve.start, curve.h1, curve.h2, curve.end, t0, t1), color});
+}
+
 export function setTrackColorMode(mode){
     let modeFunction;
     const keyElement = document.getElementById('legendKeyColors');
@@ -689,6 +719,51 @@ export function setTrackColorMode(mode){
             };
             keyElement.innerHTML = 'Random per individual track bezier curve';
             break;
+        case 'Signal Logic':
+            // Everything is evaluated first and stored in signalLogic, the coloring below only reads it
+            signalLogic = SignalLogic.evaluate(railTracks);
+            const yardByTrack = new Map();
+            for(let yard of signalLogic.yards){
+                for(let railTrack of yard.tracks) yardByTrack.set(railTrack, yard);
+            }
+            const serviceTracks = new Set(signalLogic.serviceTracks);
+            const extraYardTracks = new Set(signalLogic.extraYardTracks);
+            const stationTracks = new Set(signalLogic.stationTracks);
+            // Each named yard (B, C, D, ...) gets a slightly different shade of the yard blue,
+            // derived from its name so it stays the same between reloads.
+            const yardColors = {};
+            const yardColor = group => {
+                if(group.endsWith('|*')) return '#48f';
+                if(yardColors[group]) return yardColors[group];
+                let hash = 0;
+                for(let i=0; i<group.length; i++) hash = (hash*31 + group.charCodeAt(i)) >>> 0;
+                hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+                hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+                hash = (hash ^ (hash >>> 16)) >>> 0;
+                const channel = (min, max, shift) => {
+                    const value = min + ((hash >>> shift) & 0xff)/255 * (max-min);
+                    return Math.round(value*255).toString(16).padStart(2, '0');
+                };
+                return yardColors[group] = '#' + channel(0.1, 0.4, 0) + channel(0.4, 0.7, 8) + channel(0.9, 1, 16);
+            };
+            modeFunction = (curve, railTrack) => {
+                if(serviceTracks.has(railTrack)) curve.color = '#82c';
+                else if(yardByTrack.has(railTrack)) curve.color = yardColor(yardByTrack.get(railTrack).id);
+                else if(extraYardTracks.has(railTrack)) curve.color = '#2cb';
+                else if(stationTracks.has(railTrack)) curve.color = '#fe0';
+                else curve.color = '#aaa';
+                // Shunting limits are painted over the curve for just the part that is inside them
+                for(let range of signalLogic.shuntingLimits.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f80');
+            };
+            keyElement.innerHTML = `
+            <span class="colorKey"><span style="background:#82c"></span> Service</span>
+            <span class="colorKey"><span style="background:#48f"></span> Yard</span>
+            <span class="colorKey"><span style="background:#2cb"></span> Extra Yard Tracks</span>
+            <span class="colorKey"><span style="background:#fe0"></span> Station Track</span>
+            <span class="colorKey"><span style="background:#f80"></span> Shunting Limit</span>
+            <span class="colorKey"><span style="background:#f22"></span> Post</span>
+            <span class="colorKey"><span style="background:#aaa"></span> Mainline</span>`;
+            break;
         default:
             modeFunction = curve => {
                 curve.color = '#fff';
@@ -700,6 +775,7 @@ export function setTrackColorMode(mode){
     if(modeFunction != null){
         for(let railTrack of railTracks){
             for(let curve of railTrack.curves){
+                curve.segments = null; // Painted parts of the last color mode
                 modeFunction(curve, railTrack);
             }
         }

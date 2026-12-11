@@ -189,3 +189,55 @@ export function getNearestPoint2D(p1, h1, h2, p2, testPoint, iterationCount = 20
     }
     return {point:closestPoint, distance:Math.sqrt(minDistance)};
 }
+/** Find how far into the bezier (`t`) a distance along it is.
+ * @param {Vector} p1 - Start
+ * @param {Vector} h1 - Handle 1
+ * @param {Vector} h2 - Handle 2
+ * @param {Vector} p2 - End
+ * @param {number} distance - Meters from the start of the curve
+ * @param {number} length - Length of the whole curve, the sampled distances are scaled to match it
+ * @param {number} iterationCount - How many steps along the bezier to sample
+ * @returns {number} 0 to 1
+ */
+export function distanceToT(p1, h1, h2, p2, distance, length, iterationCount = 50){
+    if(distance <= 0) return 0;
+    if(distance >= length) return 1;
+    const sampled = [0];
+    let prevPos = p1;
+    for(let i=1; i<=iterationCount; i++){
+        const curPos = evaluatePoint(p1, h1, h2, p2, i/iterationCount);
+        sampled[i] = sampled[i-1] + Vector.distance(prevPos, curPos);
+        prevPos = curPos;
+    }
+    const target = distance / length * sampled[iterationCount];
+    for(let i=1; i<=iterationCount; i++){
+        if(sampled[i] >= target){
+            const stepLength = sampled[i] - sampled[i-1];
+            return ((i-1) + (stepLength > 0 ? (target - sampled[i-1]) / stepLength : 0)) / iterationCount;
+        }
+    }
+    return 1;
+}
+
+/** Get the part of a bezier between two points along it, as a bezier of its own (de Casteljau splitting).
+ * The original is not changed.
+ * @param {Vector} p1 - Start
+ * @param {Vector} h1 - Handle 1
+ * @param {Vector} h2 - Handle 2
+ * @param {Vector} p2 - End
+ * @param {number} t0 - 0 to 1, where the part starts
+ * @param {number} t1 - 0 to 1, where the part ends
+ * @returns {{start: Vector, h1: Vector, h2: Vector, end: Vector}}
+ */
+export function subCurve(p1, h1, h2, p2, t0, t1){
+    const mix = (a, b, t) => ({x: a.x + (b.x-a.x)*t, y: a.y + (b.y-a.y)*t, z: a.z + (b.z-a.z)*t});
+    // Keep the first t1 of the curve
+    const a = mix(p1, h1, t1), b = mix(h1, h2, t1), c = mix(h2, p2, t1);
+    const d = mix(a, b, t1), e = mix(b, c, t1);
+    const left = {start: p1, h1: a, h2: d, end: mix(d, e, t1)};
+    // From that, keep what comes after t0 (as a share of the part that is left)
+    const u = t1 > 0 ? t0 / t1 : 0;
+    const a2 = mix(left.start, left.h1, u), b2 = mix(left.h1, left.h2, u), c2 = mix(left.h2, left.end, u);
+    const d2 = mix(a2, b2, u), e2 = mix(b2, c2, u);
+    return {start: mix(d2, e2, u), h1: e2, h2: c2, end: left.end};
+}
