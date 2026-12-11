@@ -501,7 +501,8 @@ export function redrawMap(){
                 }
                 break;
             case 'signal':
-                if(!(marker.signalType.endsWith('Shunting') ? MapData.layers.shuntingSignals : MapData.layers.mainSignals) || !MapData.layers.signage) break;
+                const signalLayer = marker.signalType.endsWith('Shunting') ? 'shuntingSignals' : (marker.signalType == 'distant' || marker.signalType == 'repeater') ? 'distantSignals' : 'mainSignals';
+                if(!MapData.layers[signalLayer] || !MapData.layers.signage) break;
                 marker.visible = true;
                 SignalIcons.drawSignalIcon(mapctx, marker.signalType, markerX, markerY, 52*MapData.view.pixelRatio, marker.state, marker.direction ? Math.atan2(marker.direction.x, marker.direction.z) : 0);
                 break;

@@ -45,6 +45,7 @@ let settingEntries = [
             'Track Random',
             'Curve Random',
             'Stations and posts',
+            'Signal blocks random',
         ],
         state: 'Grade',
         func: state =>{
@@ -99,6 +100,16 @@ let settingEntries = [
                 state: true,
                 func: state =>{
                     MapData.layers.mainSignals = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Distant and Repeater Signals',
+                id: 'toggle_distantSignals',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.distantSignals = state;
                     MapData.view.dirty = true;
                 },
             },

@@ -6,14 +6,14 @@ import * as Bezier from './bezierlib.js';
 import * as Utils from './utillib.js';
 import {Color} from './colorlib.js';
 import * as Config from './../config.js';
-import * as SignalLogic from './signallogic.js';
-import * as SignalPlacement from './signalplacement.js';
+import * as StationMap from './stationmap.js';
+import * as SignalBlocks from './signalblocks.js';
 
 export let railTracks = [];
 /** Name of the loaded track data file */
 
 /** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, shuntingLimits} */
-export let signalLogic = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: [], postTracks: [], postSegments: new Map()};
+export let stationMap = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: [], postTracks: [], postSegments: new Map()};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -398,34 +398,22 @@ export function addSignalPreview(){
 
 /** Debug: turns one group evaluation of the signal logic on or off, the map is loaded again by the caller */
 export function setSignalGroupEnabled(group, enabled){
-    const changed = SignalLogic.enabledGroups[group] != enabled;
-    SignalLogic.enabledGroups[group] = enabled;
+    const changed = StationMap.enabledGroups[group] != enabled;
+    StationMap.enabledGroups[group] = enabled;
     return changed;
 }
 
 export function generateTrackSignage(){
     // Shunting limit signs, where the shunting limit of each station end ends (W5)
-    signalLogic = SignalLogic.evaluate(railTracks);
-    for(const sign of signalLogic.shuntingLimitSigns){
+    stationMap = StationMap.evaluate(railTracks);
+    for(const sign of stationMap.shuntingLimitSigns){
         markers.push({
             type: 'shuntingLimit',
             position: sign.position,
             direction: sign.direction,
             minZoom: 0.15,
-            tooltip: `<h2>Shunting Limit</h2>${SignalLogic.shuntingLimitDistance} meters from the end of the station`,
+            tooltip: `<h2>Shunting Limit</h2>${StationMap.shuntingLimitDistance} meters from the end of the station`,
             tooltipHitzone: {radius: 10},
-        });
-    }
-    for(const signal of SignalPlacement.place(railTracks, signalLogic)){
-        markers.push({
-            type: 'signal',
-            signalType: signal.signalType,
-            state: signal.state,
-            position: signal.position,
-            direction: signal.direction,
-            minZoom: 0.15,
-            tooltip: `<h2>${SignalIcons.signalTypes[signal.signalType]}</h2>${signal.state ? 'State: '+signal.state : ''}`,
-            tooltipHitzone: {radius: 14},
         });
     }
     let yardMarkers = {};
@@ -681,6 +669,18 @@ export function paintCurveRange(curve, from, to, color){
     (curve.segments ??= []).push({...Bezier.subCurve(curve.start, curve.h1, curve.h2, curve.end, t0, t1), color});
 }
 
+/** One random color per block number, evenly spread around the hue circle */
+function blockColor(block){
+    const hue = (block * 137.508) % 360;
+    const lightness = 50 + (block % 3) * 8;
+    const a = 0.8 * Math.min(lightness/100, 1 - lightness/100);
+    const channel = n => {
+        const k = (n + hue/30) % 12;
+        return Math.round(255 * (lightness/100 - a * Math.max(-1, Math.min(k-3, 9-k, 1)))).toString(16).padStart(2, '0');
+    };
+    return '#' + channel(0) + channel(8) + channel(4);
+}
+
 export function setTrackColorMode(mode){
     let modeFunction;
     const keyElement = document.getElementById('legendKeyColors');
@@ -764,19 +764,40 @@ export function setTrackColorMode(mode){
             };
             keyElement.innerHTML = 'Random per individual track bezier curve';
             break;
+        case 'Signal blocks random':
+            stationMap = StationMap.evaluate(railTracks);
+            const blockPieces = SignalBlocks.evaluate(railTracks, stationMap);
+            modeFunction = (curve, railTrack) => {
+                curve.color = '#444';
+                const pieces = blockPieces.get(railTrack);
+                if(!pieces) return;
+                let offset = 0;
+                for(const other of railTrack.curves){
+                    if(other == curve) break;
+                    offset += other.length;
+                }
+                const overlapping = pieces.filter(piece => piece.to > offset && piece.from < offset + curve.length);
+                if(!overlapping.length) return;
+                curve.color = blockColor(overlapping[0].block);
+                if(overlapping.length > 1){
+                    for(const piece of overlapping) paintCurveRange(curve, Math.max(0, piece.from - offset), Math.min(curve.length, piece.to - offset), blockColor(piece.block));
+                }
+            };
+            keyElement.innerHTML = 'Random per signal block: plain road or post, a switch joins its tracks. Dark: station, shunting limits, yards and other non-mainline tracks';
+            break;
         case 'Stations and posts':
-            // Everything is evaluated first and stored in signalLogic, the coloring below only reads it
-            signalLogic = SignalLogic.evaluate(railTracks);
+            // Everything is evaluated first and stored in stationMap, the coloring below only reads it
+            stationMap = StationMap.evaluate(railTracks);
             const yardByTrack = new Map();
-            for(let yard of signalLogic.yards){
+            for(let yard of stationMap.yards){
                 for(let railTrack of yard.tracks) yardByTrack.set(railTrack, yard);
             }
-            const abandonedTracks = new Set(signalLogic.abandonedTracks);
-            const spurTracks = new Set(signalLogic.spurTracks);
-            const serviceTracks = new Set(signalLogic.serviceTracks);
-            const extraYardTracks = new Set(signalLogic.extraYardTracks);
-            const stationTracks = new Set(signalLogic.stationTracks);
-            const postTracks = new Set(signalLogic.postTracks);
+            const abandonedTracks = new Set(stationMap.abandonedTracks);
+            const spurTracks = new Set(stationMap.spurTracks);
+            const serviceTracks = new Set(stationMap.serviceTracks);
+            const extraYardTracks = new Set(stationMap.extraYardTracks);
+            const stationTracks = new Set(stationMap.stationTracks);
+            const postTracks = new Set(stationMap.postTracks);
             // Each named yard (B, C, D, ...) gets a slightly different shade of the yard blue,
             // derived from its name so it stays the same between reloads.
             const yardColors = {};
@@ -804,9 +825,9 @@ export function setTrackColorMode(mode){
                 else if(postTracks.has(railTrack)) curve.color = '#f22';
                 else curve.color = '#aaa';
                 // Shunting limits are painted over the curve for just the part that is inside them
-                for(let range of signalLogic.shuntingLimits.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f80');
+                for(let range of stationMap.shuntingLimits.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f80');
                 // Parts of tracks that are post between the end of a shunting limit and the post
-                for(let range of signalLogic.postSegments.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f22');
+                for(let range of stationMap.postSegments.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f22');
             };
             keyElement.innerHTML = `
             <span class="colorKey"><span style="background:#000"></span> Abandoned</span>

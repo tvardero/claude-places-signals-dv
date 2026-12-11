@@ -107,7 +107,8 @@ export function evaluate(railTracks){
         newRoads.forEach(road => roadSeeds.set(road.railTrack, road.station));
     }
 
-    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimits, shuntingLimitSigns, stationConnections, ...(enabledGroups.posts ? evaluatePosts(railTracks, new Set([...taken, ...stationTracks, ...spurTracks]), shuntingLimits, limitEnds) : {postTracks: [], postSegments: new Map()})};
+    const posts = enabledGroups.posts ? evaluatePosts(railTracks, new Set([...taken, ...stationTracks, ...spurTracks]), shuntingLimits, limitEnds) : {postTracks: [], postSegments: new Map()};
+    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimits, shuntingLimitSigns, stationConnections, ...posts};
 }
 
 /** Plain tracks with one end that touches no other track, and the other one that does */
