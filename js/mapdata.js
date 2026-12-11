@@ -1,5 +1,6 @@
 'use strict';
 
+import * as SignalIcons from './signalicons.js';
 import * as Vector from './vectorlib.js';
 import * as Bezier from './bezierlib.js';
 import * as Utils from './utillib.js';
@@ -370,6 +371,28 @@ export function addShopItem(itemData){
     }
 }
 
+/** Preview: every signal icon in a row north of Steel Mill, until real placement exists. Needs the POIs loaded. */
+export function addSignalPreview(){
+    const smStation = markers.find(marker => marker.type == 'station' && marker.shorthand == 'SM');
+    if(smStation){
+        let previewIndex = 0;
+        for(const [signalType, signalName] of Object.entries(SignalIcons.signalTypes)){
+            for(const state of SignalIcons.signalStates[signalType] ?? [undefined]){
+                markers.push({
+                    type: 'signal',
+                    signalType: signalType,
+                    state: state,
+                    position: {x: smStation.position.x + (previewIndex - 5)*90, y: smStation.position.y, z: smStation.position.z - 80},
+                    minZoom: 0.3,
+                    tooltip: `<h2>${signalName}</h2>${state ? "State: "+state : ""}`,
+                    tooltipHitzone: {radius: 14},
+                });
+                previewIndex++;
+            }
+        }
+    }
+}
+
 export function generateTrackSignage(){
     // Shunting limit signs, where the shunting limit of each station end ends (W5)
     signalLogic = SignalLogic.evaluate(railTracks);
@@ -719,7 +742,7 @@ export function setTrackColorMode(mode){
             };
             keyElement.innerHTML = 'Random per individual track bezier curve';
             break;
-        case 'Signal Logic':
+        case 'Stations and posts':
             // Everything is evaluated first and stored in signalLogic, the coloring below only reads it
             signalLogic = SignalLogic.evaluate(railTracks);
             const yardByTrack = new Map();

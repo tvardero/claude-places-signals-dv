@@ -7,6 +7,7 @@ import {Color} from './js/colorlib.js';
 import * as Config from './config.js';
 import * as MapData from './js/mapdata.js';
 import * as Legend from './legend.js';
+import * as SignalIcons from './js/signalicons.js';
 import * as Directions from './js/directions.js';
 
 const mapContainer = document.getElementById('mapContainer');
@@ -41,6 +42,7 @@ export async function LoadMap(shopData, trackData, poiData){
     await loadShopData(shopData);
     await loadTrackData(trackData);
     await loadPoiData(poiData);
+    MapData.addSignalPreview();
 
     MapData.sortMarkers();
     MapData.matrix.initialize();
@@ -482,7 +484,7 @@ export function redrawMap(){
                 break;
             case 'shuntingLimit':
                 // W5: white half circle with a black outline, the round side facing away from the station
-                if(!(MapData.layers.shuntingLimits && MapData.layers.signage)) break;
+                if(!(MapData.layers.shuntingSignals && MapData.layers.signage)) break;
                 marker.visible = true;
                 {
                     const radius = 8*MapData.view.pixelRatio;
@@ -497,6 +499,11 @@ export function redrawMap(){
                     mapctx.fill();
                     mapctx.stroke();
                 }
+                break;
+            case 'signal':
+                if(!(marker.signalType.endsWith('Shunting') ? MapData.layers.shuntingSignals : MapData.layers.mainSignals) || !MapData.layers.signage) break;
+                marker.visible = true;
+                SignalIcons.drawSignalIcon(mapctx, marker.signalType, markerX, markerY, 52*MapData.view.pixelRatio, marker.state);
                 break;
             case 'demonstratorSpawn':
                 if(!(MapData.layers.demonstratorExact && MapData.layers.poi)) break;

@@ -30,7 +30,7 @@ let settingEntries = [
             'Track Type',
             'Track Random',
             'Curve Random',
-            'Signal Logic',
+            'Stations and posts',
         ],
         state: 'Grade',
         func: state =>{
@@ -79,12 +79,22 @@ let settingEntries = [
                 },
             },
             {
-                label: 'Shunting Limits',
-                id: 'toggle_shuntingLimits',
+                label: 'Main Signals',
+                id: 'toggle_mainSignals',
                 saveState: true,
                 state: true,
                 func: state =>{
-                    MapData.layers.shuntingLimits = state;
+                    MapData.layers.mainSignals = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Shunting Signals',
+                id: 'toggle_shuntingSignals',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.shuntingSignals = state;
                     MapData.view.dirty = true;
                 },
             },
