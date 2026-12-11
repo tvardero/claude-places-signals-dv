@@ -23,6 +23,7 @@ const maxChainLength = 600;
  * Evaluate the whole network.
  * Collections, each track is in at most one of them (yards first, then service, then extra yard tracks):
  * - yards: the yards of the stations
+ * - abandonedTracks: tracks of the abandoned yards
  * - serviceTracks: turntables and their connections, and M and T* yard tracks
  * - extraYardTracks: A yard tracks
  * - stationTracks: every other track inside station limits ([#] and [Y]), and every junction with a leg on them
@@ -30,13 +31,18 @@ const maxChainLength = 600;
  *   in all directions, as meters from the start of the curve: Map curve -> [{from, to}]
  * - stationConnections: tracks that shunting limits of two different stations both reach, kept for later use:
  *   [{stations: [A, B], tracks}] with the stations sorted by name, so FM and OWC share a connection
+ * - postTracks: mainline track around junctions outside of stations, where a full block does not fit
+ * - postSegments: parts of tracks that are post, in tracks that are only partly post: Map curve -> [{from, to}]
  * - shuntingLimitSigns: where the limits end, [{position, direction}] with direction pointing away from the station, and the position on its right-hand side
  * @param {Array} railTracks
- * @returns {{yards: Yard[], serviceTracks: Array, extraYardTracks: Array, stationTracks: Array, stationNames: Map, shuntingLimits: Map, shuntingLimitSigns: Array, stationConnections: Array}}
+ * @returns {{yards: Yard[], abandonedTracks: Array, serviceTracks: Array, extraYardTracks: Array, stationTracks: Array, stationNames: Map, shuntingLimits: Map, shuntingLimitSigns: Array, stationConnections: Array, postTracks: Array, postSegments: Map}}
  */
 export function evaluate(railTracks){
-    const trackGroups = evaluateYardGroups(railTracks);
-    const taken = new Set(trackGroups.keys());
+    // Abandoned tracks come first, nothing else evaluated below can take them
+    const abandonedTracks = evaluateAbandonedTracks(railTracks);
+    const abandoned = new Set(abandonedTracks);
+    const trackGroups = evaluateYardGroups(railTracks, abandoned);
+    const taken = new Set([...abandoned, ...trackGroups.keys()]);
 
     const serviceSeeds = railTracks.filter(railTrack => isServiceTrack(railTrack) && !taken.has(railTrack));
     for(let railTrack of detectTurntableConnections(railTracks)){
@@ -53,24 +59,28 @@ export function evaluate(railTracks){
     // A road with shunting limits of the same station at both of its ends is a station track, which can
     // change the station and so its shunting limits. So this repeats until no more roads are found.
     const roadSeeds = new Map(); // road -> station
-    let stationNames, stationTracks, shuntingLimits, shuntingLimitSigns, stationConnections;
+    let stationNames, stationTracks, shuntingLimits, shuntingLimitSigns, stationConnections, limitEnds;
     for(let round=0; round<20; round++){
-        stationNames = evaluateStationTracks(railTracks, trackGroups, taken, roadSeeds);
+        stationNames = evaluateStationTracks(railTracks, trackGroups, taken, roadSeeds, abandoned);
         stationTracks = [...stationNames.keys()];
-        const everyStationTrack = new Set([...taken, ...stationTracks]);
+        // Abandoned tracks are not station tracks: tracks next to them are not next to a station
+        const everyStationTrack = new Set([...taken].filter(railTrack => !abandoned.has(railTrack)).concat(stationTracks));
         const nameOf = stationNameResolver(railTracks, trackGroups, stationNames, everyStationTrack);
         const limits = evaluateShuntingLimits(railTracks, everyStationTrack, nameOf);
         shuntingLimits = limits.limits;
         shuntingLimitSigns = limits.signs;
         stationConnections = limits.stationConnections;
+        limitEnds = limits.limitEnds;
         const newRoads = limits.roadsBetween.filter(road => !roadSeeds.has(road.railTrack) && !stationNames.has(road.railTrack));
         if(!newRoads.length) break;
         newRoads.forEach(road => roadSeeds.set(road.railTrack, road.station));
     }
 
-    return {yards: collectYards(trackGroups), serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimits, shuntingLimitSigns, stationConnections};
+    return {yards: collectYards(trackGroups), abandonedTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimits, shuntingLimitSigns, stationConnections, ...evaluatePosts(railTracks, new Set([...taken, ...stationTracks]), shuntingLimits, limitEnds)};
 }
 
+/** Abandoned tracks, they are not in any other category */
+const isAbandonedTrack = railTrack => railTrack.isYard && railTrack.yardStation && railTrack.yardName == 'Abandoned';
 /** Turntables, and M and T* yard tracks */
 const isServiceTrack = railTrack => railTrack.isTurntable
     || (railTrack.isYard && railTrack.yardStation && (railTrack.yardName == 'M' || /^T/.test(railTrack.yardName ?? '')));
@@ -197,9 +207,10 @@ const maxStationJoinLength = 600;
  * Tracks in `taken` (yards, service, extra yard tracks) are never added.
  * @param {Map} trackGroups The yard tracks and their yard ids
  * @param {Map} roadSeeds Roads that are station tracks because they have shunting limits at both ends, road -> station
+ * @param {Set} abandoned Abandoned tracks, they are in `taken` so they are never added, but they do not count as touching a station
 * @returns {Map} Each station track and its station name (null when unknown)
  */
-function evaluateStationTracks(railTracks, trackGroups, taken, roadSeeds = new Map()){
+function evaluateStationTracks(railTracks, trackGroups, taken, roadSeeds = new Map(), abandoned = new Set()){
     const touching = {};
     const trackKeys = new Map();
     for(let railTrack of railTracks){
@@ -246,7 +257,7 @@ function evaluateStationTracks(railTracks, trackGroups, taken, roadSeeds = new M
         for(let sw of switches){
             if(!sw.tracks.every(canAdd)) continue;
             const ownTracks = new Set(sw.tracks);
-            const touched = sw.legs.flatMap(leg => touching[leg]).filter(other => !ownTracks.has(other) && (taken.has(other) || stationOf.has(other)));
+            const touched = sw.legs.flatMap(leg => touching[leg]).filter(other => !ownTracks.has(other) && ((taken.has(other) && !abandoned.has(other)) || stationOf.has(other)));
             if(!touched.length) continue;
             const named = touched.find(other => trackGroups.has(other) || stationOf.get(other) != null);
             const station = named ? (trackGroups.has(named) ? trackGroups.get(named).split('|')[0] : stationOf.get(named)) : null;
@@ -354,7 +365,7 @@ function evaluateStationTracks(railTracks, trackGroups, taken, roadSeeds = new M
         filled = false;
         for(let [railTrack, keys] of trackKeys){
             if(!canAdd(railTrack) || trackLength(railTrack) > maxStationJoinLength) continue;
-            const touched = keys.map(key => touching[key].find(other => other != railTrack && (taken.has(other) || stationOf.has(other))));
+            const touched = keys.map(key => touching[key].find(other => other != railTrack && ((taken.has(other) && !abandoned.has(other)) || stationOf.has(other))));
             if(!touched.every(Boolean)) continue;
             const stationA = stationNameOf(touched[0]);
             const stationB = stationNameOf(touched[1]);
@@ -406,6 +417,7 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf){
 
     const limits = new Map();
     const signs = [];
+    const limitEnds = []; // where a limit ends inside a track
     const signKeys = new Set();
     const otherEnd = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
     const keys0Forward = (railTrack, key) => trackKeys.get(railTrack)[0] == key;
@@ -496,13 +508,18 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf){
                 const forward = keys[0] == key;
                 const ordered = forward ? railTrack.curves : [...railTrack.curves].reverse();
                 let remaining = left;
-                for(let curve of ordered){
+                for(let curveIndex=0; curveIndex<ordered.length; curveIndex++){
+                    const curve = ordered[curveIndex];
                     if(remaining <= 0) break;
                     const covered = Math.min(remaining, curve.length);
                     if(!limits.has(curve)) limits.set(curve, []);
                     limits.get(curve).push(forward ? {from: 0, to: covered} : {from: curve.length - covered, to: curve.length});
                     if(remaining <= curve.length){
-                        // The limit ends inside this curve, a sign goes here
+                        // The limit ends inside this curve: what is left of the track after it is remembered
+                        // as ranges (meters from the start of each curve), a sign goes here
+                        const rest = [forward ? {curve, from: remaining, to: curve.length} : {curve, from: 0, to: curve.length - remaining}];
+                        for(let later of ordered.slice(curveIndex + 1)) rest.push({curve: later, from: 0, to: later.length});
+                        limitEnds.push({railTrack, nextKey: to, rest, restLength: rest.reduce((sum, range) => sum + range.to - range.from, 0)});
                         const t = Bezier.distanceToT(curve.start, curve.h1, curve.h2, curve.end, forward ? remaining : curve.length - remaining, curve.length);
                         const position = Bezier.evaluatePoint(curve.start, curve.h1, curve.h2, curve.end, t);
                         const velocity = Bezier.evaluateVelocity(curve.start, curve.h1, curve.h2, curve.end, t);
@@ -549,7 +566,7 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf){
             }
         }
     }
-    return {limits, signs, roadsBetween, stationConnections: [...connections.values()]};
+    return {limits, signs, roadsBetween, limitEnds, stationConnections: [...connections.values()]};
 }
 
 /**
@@ -591,6 +608,198 @@ function stationNameResolver(railTracks, trackGroups, stationNames, everyStation
     return railTrack => names.get(railTrack) ?? null;
 }
 
+/** Meters of track a full block needs. A road shorter than this has no room for one */
+export const blockLength = 700;
+
+/**
+ * Posts.
+ * 1. Seeds are the junctions outside of stations: switches that no category has claimed.
+ * 2. They grow in all directions, over the roads that could not fit one full block (shorter than
+ *    blockLength) and the junctions between them. A road of a full block or longer is not part of a post.
+ * 3. Only unused mainline track is used: nothing that a station category or a shunting limit has.
+ * 4. A track that is not a post, with both of its ends on the same post, is part of that post.
+ * @param {Set} claimed Every track of the yards, service, extra yard and station tracks
+ * 5. Between the end of a shunting limit and a post: if it is less than blockLength, that stretch of track
+ *    is post as well, as no full block fits in it.
+ * @param {Map} shuntingLimits curve -> ranges, the tracks they are on are used
+ * @param {Array} limitEnds Where each shunting limit ends, {rest, restLength, nextKey}
+ * @returns {{postTracks: Array, postSegments: Map}} Whole tracks, and the ranges of curves in tracks that are only partly post
+ */
+function evaluatePosts(railTracks, claimed, shuntingLimits, limitEnds){
+    const touching = {};
+    const trackKeys = new Map();
+    for(let railTrack of railTracks){
+        if(!railTrack.curves.length) continue;
+        const keys = [
+            pointKey(railTrack.curves[0].start),
+            pointKey(railTrack.curves[railTrack.curves.length-1].end),
+        ];
+        trackKeys.set(railTrack, keys);
+        for(let key of keys) (touching[key] ??= []).push(railTrack);
+    }
+    const unused = railTrack => !claimed.has(railTrack) && !railTrack.isTurntable && !railTrack.isYard
+        && !railTrack.curves.some(curve => shuntingLimits.has(curve));
+
+    // Junction tracks that share a stem form a switch, which is taken whole or not at all
+    const switchOf = new Map();
+    for(let key in touching){
+        const tracks = touching[key].filter(railTrack => railTrack.isJunction && !switchOf.has(railTrack));
+        if(tracks.length < 2) continue;
+        tracks.forEach(railTrack => switchOf.set(railTrack, tracks));
+    }
+    const posts = new Set();
+    const queue = [];
+    const addTracks = tracks => {
+        for(let railTrack of tracks){
+            if(posts.has(railTrack)) continue;
+            posts.add(railTrack);
+            queue.push(...trackKeys.get(railTrack));
+        }
+    };
+    for(let [railTrack, tracks] of switchOf){
+        if(tracks.every(unused)) addTracks(tracks);
+    }
+    const visited = new Set();
+    for(let i=0; i<queue.length; i++){
+        const key = queue[i];
+        if(visited.has(key)) continue;
+        visited.add(key);
+        for(let railTrack of touching[key]){
+            if(posts.has(railTrack) || !unused(railTrack)) continue;
+            if(railTrack.isJunction){
+                const tracks = switchOf.get(railTrack) ?? [railTrack];
+                if(tracks.every(unused)) addTracks(tracks);
+            }else if(trackLength(railTrack) < blockLength){
+                addTracks([railTrack]);
+            }
+        }
+    }
+    // 4. A track that is not a post yet, with both ends on the same post, is part of it: it only loops around
+    const parent = {};
+    const findRoot = key => {
+        if(parent[key] == null) parent[key] = key;
+        while(parent[key] != key){
+            parent[key] = parent[parent[key]];
+            key = parent[key];
+        }
+        return key;
+    };
+    for(let railTrack of posts){
+        const keys = trackKeys.get(railTrack);
+        parent[findRoot(keys[0])] = findRoot(keys[1]);
+    }
+    let added = true;
+    while(added){
+        added = false;
+        for(let [railTrack, keys] of trackKeys){
+            if(posts.has(railTrack) || !unused(railTrack)) continue;
+            const onPost = keys.map(key => touching[key].some(other => other != railTrack && posts.has(other)));
+            if(onPost[0] && onPost[1] && findRoot(keys[0]) == findRoot(keys[1])){
+                posts.add(railTrack);
+                added = true;
+            }
+        }
+    }
+    // 5. The stretch between the end of a shunting limit and a post, when no full block fits in it
+    const segments = new Map(); // curve -> [{from, to}]
+    const addSegment = (curve, from, to) => {
+        // Not where a shunting limit already is
+        let pieces = [{from, to}];
+        for(let range of shuntingLimits.get(curve) ?? []){
+            pieces = pieces.flatMap(piece => {
+                if(range.to <= piece.from || range.from >= piece.to) return [piece];
+                return [{from: piece.from, to: range.from}, {from: range.to, to: piece.to}].filter(part => part.to - part.from > 0.01);
+            });
+        }
+        for(let piece of pieces){
+            if(!segments.has(curve)) segments.set(curve, []);
+            segments.get(curve).push(piece);
+        }
+    };
+    for(let end of limitEnds){
+        if(end.restLength >= blockLength) continue;
+        // Walk on from the end of the track the limit ends in, over unused track, to reach a post
+        const reach = (key, distance, path, from) => {
+            if(touching[key].some(other => posts.has(other) && !path.includes(other))) return [path];
+            const cameThroughSwitch = from != null && from.isJunction && touching[key].some(other => other != from && other.isJunction);
+            let found = [];
+            for(let railTrack of touching[key]){
+                if(path.includes(railTrack) || railTrack == end.railTrack || !unused(railTrack)) continue;
+                if(cameThroughSwitch && railTrack.isJunction) continue;
+                const newDistance = distance + trackLength(railTrack);
+                if(newDistance >= blockLength) continue;
+                const other = trackKeys.get(railTrack).find(k => k != key) ?? key;
+                found = found.concat(reach(other, newDistance, [...path, railTrack], railTrack));
+            }
+            return found;
+        };
+        const paths = reach(end.nextKey, end.restLength, [], end.railTrack);
+        if(!paths.length) continue;
+        for(let range of end.rest) addSegment(range.curve, range.from, range.to);
+        for(let railTrack of paths.flat()) posts.add(railTrack);
+    }
+
+    return {postTracks: [...posts], postSegments: segments};
+}
+
+/**
+ * Abandoned tracks.
+ * 1. Tracks of the abandoned yards are abandoned.
+ * 2. A track between two abandoned tracks is abandoned too: both of its ends touch abandoned tracks.
+ *    A switch is abandoned as a whole, its through and diverging tracks, when any of its legs touches
+ *    an abandoned track.
+ *    This repeats, so a run of tracks between abandoned ones is filled in.
+ * Named yard tracks of other yards and turntables are never taken.
+ * @returns {Array} The abandoned tracks
+ */
+function evaluateAbandonedTracks(railTracks){
+    const abandoned = new Set(railTracks.filter(isAbandonedTrack));
+    if(!abandoned.size) return [];
+    const touching = {};
+    const trackKeys = new Map();
+    for(let railTrack of railTracks){
+        if(!railTrack.curves.length) continue;
+        const keys = [
+            pointKey(railTrack.curves[0].start),
+            pointKey(railTrack.curves[railTrack.curves.length-1].end),
+        ];
+        trackKeys.set(railTrack, keys);
+        for(let key of keys) (touching[key] ??= []).push(railTrack);
+    }
+    const switches = [];
+    const inSwitch = new Set();
+    for(let key in touching){
+        const tracks = touching[key].filter(railTrack => railTrack.isJunction && !inSwitch.has(railTrack));
+        if(tracks.length < 2) continue;
+        tracks.forEach(railTrack => inSwitch.add(railTrack));
+        switches.push({tracks, legs: [key, ...tracks.map(railTrack => trackKeys.get(railTrack).find(k => k != key) ?? key)]});
+    }
+    const canTake = railTrack => !abandoned.has(railTrack) && !railTrack.isTurntable
+        && !(railTrack.isYard && railTrack.yardStation && railTrack.yardName);
+    const touchesAbandoned = (key, ownTracks) => touching[key].some(other => !ownTracks.has(other) && abandoned.has(other));
+    let changed = true;
+    while(changed){
+        changed = false;
+        for(let sw of switches){
+            if(!sw.tracks.every(canTake)) continue;
+            const ownTracks = new Set(sw.tracks);
+            if(sw.legs.some(leg => touchesAbandoned(leg, ownTracks))){
+                sw.tracks.forEach(railTrack => abandoned.add(railTrack));
+                changed = true;
+            }
+        }
+        for(let [railTrack, keys] of trackKeys){
+            if(railTrack.isJunction || !canTake(railTrack)) continue;
+            const ownTracks = new Set([railTrack]);
+            if(keys[0] != keys[1] && touchesAbandoned(keys[0], ownTracks) && touchesAbandoned(keys[1], ownTracks)){
+                abandoned.add(railTrack);
+                changed = true;
+            }
+        }
+    }
+    return [...abandoned];
+}
+
 function collectYards(trackGroups){
     const yards = new Map();
     for(let [railTrack, id] of trackGroups){
@@ -615,9 +824,10 @@ function collectYards(trackGroups){
  * 6. An unnamed ([--]) track touching a yard track is yard as well. So is one between two switches that
  *    touch the same yard (a bypass). This runs inside the same repeat.
  * 7. The yard ends on its last switches: the plain track after each of their legs is yard up to the next junction.
+ * Tracks in `excluded` (abandoned) are never part of a yard.
  * @returns {Map} track -> group id
  */
-function evaluateYardGroups(railTracks){
+function evaluateYardGroups(railTracks, excluded = new Set()){
     const trackGroups = new Map();
 
     // Connectivity: tracks touch when they share an end point
@@ -635,7 +845,7 @@ function evaluateYardGroups(railTracks){
 
     // 1-2. Numbered tracks of every yard that is not A, M, T* or Abandoned
     for(let railTrack of railTracks){
-        if(railTrack.isYard && railTrack.yardStation && railTrack.yardName
+        if(railTrack.isYard && railTrack.yardStation && railTrack.yardName && !excluded.has(railTrack)
             && railTrack.yardName != 'Abandoned' && !isNotAYardName(railTrack.yardName)){
             trackGroups.set(railTrack, railTrack.yardStation + '|' + railTrack.yardName);
         }
@@ -643,7 +853,7 @@ function evaluateYardGroups(railTracks){
 
     const isUnnamedYardTrack = railTrack => railTrack.isYard && railTrack.yardStation && !railTrack.yardName;
     // Plain track a yard can grow over: not a junction, not a turntable, not a numbered yard track of any yard
-    const canGrowOver = railTrack => !railTrack.isJunction && !railTrack.isTurntable && (!railTrack.yardStation || !railTrack.yardName);
+    const canGrowOver = railTrack => !railTrack.isJunction && !railTrack.isTurntable && !excluded.has(railTrack) && (!railTrack.yardStation || !railTrack.yardName);
     const otherEnd = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
 
     // Switches: junction tracks sharing a stem point. Legs are the stem and the far end of each track.
@@ -713,6 +923,7 @@ function evaluateYardGroups(railTracks){
                     for(let {railTrack} of adjacency[current] || []){
                         const to = otherEnd(railTrack, current);
                         if(done.has(to)) continue;
+                        if(excluded.has(railTrack)) continue;
                         const trackGroup = trackGroups.get(railTrack);
                         if(trackGroup ? trackGroup != group : !canGrowOver(railTrack) && !railTrack.isJunction) continue;
                         if(railTrack.isTurntable) continue;
@@ -778,6 +989,7 @@ function evaluateYardGroups(railTracks){
     while(changed){
         changed = false;
         for(let sw of switches){
+            if(sw.tracks.some(railTrack => excluded.has(railTrack))) continue;
             let group = sw.tracks.map(railTrack => trackGroups.get(railTrack)).find(Boolean);
             let chains = [];
             if(group == null){

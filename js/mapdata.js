@@ -9,7 +9,7 @@ import * as SignalLogic from './signallogic.js';
 
 export let railTracks = [];
 /** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, shuntingLimits} */
-export let signalLogic = {yards: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: []};
+export let signalLogic = {yards: [], abandonedTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: [], postTracks: [], postSegments: new Map()};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -726,9 +726,11 @@ export function setTrackColorMode(mode){
             for(let yard of signalLogic.yards){
                 for(let railTrack of yard.tracks) yardByTrack.set(railTrack, yard);
             }
+            const abandonedTracks = new Set(signalLogic.abandonedTracks);
             const serviceTracks = new Set(signalLogic.serviceTracks);
             const extraYardTracks = new Set(signalLogic.extraYardTracks);
             const stationTracks = new Set(signalLogic.stationTracks);
+            const postTracks = new Set(signalLogic.postTracks);
             // Each named yard (B, C, D, ...) gets a slightly different shade of the yard blue,
             // derived from its name so it stays the same between reloads.
             const yardColors = {};
@@ -747,15 +749,20 @@ export function setTrackColorMode(mode){
                 return yardColors[group] = '#' + channel(0.1, 0.4, 0) + channel(0.4, 0.7, 8) + channel(0.9, 1, 16);
             };
             modeFunction = (curve, railTrack) => {
-                if(serviceTracks.has(railTrack)) curve.color = '#82c';
+                if(abandonedTracks.has(railTrack)) curve.color = '#000';
+                else if(serviceTracks.has(railTrack)) curve.color = '#82c';
                 else if(yardByTrack.has(railTrack)) curve.color = yardColor(yardByTrack.get(railTrack).id);
                 else if(extraYardTracks.has(railTrack)) curve.color = '#2cb';
                 else if(stationTracks.has(railTrack)) curve.color = '#fe0';
+                else if(postTracks.has(railTrack)) curve.color = '#f22';
                 else curve.color = '#aaa';
                 // Shunting limits are painted over the curve for just the part that is inside them
                 for(let range of signalLogic.shuntingLimits.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f80');
+                // Parts of tracks that are post between the end of a shunting limit and the post
+                for(let range of signalLogic.postSegments.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f22');
             };
             keyElement.innerHTML = `
+            <span class="colorKey"><span style="background:#000"></span> Abandoned</span>
             <span class="colorKey"><span style="background:#82c"></span> Service</span>
             <span class="colorKey"><span style="background:#48f"></span> Yard</span>
             <span class="colorKey"><span style="background:#2cb"></span> Extra Yard Tracks</span>
