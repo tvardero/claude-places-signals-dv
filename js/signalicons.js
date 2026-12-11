@@ -143,11 +143,12 @@ const painters = {
  * @param {number} size Edge of the 32x32 box, in pixels
  * @param {string} [state] For types in `signalStates`
  */
-export function drawSignalIcon(ctx, type, x, y, size, state){
+export function drawSignalIcon(ctx, type, x, y, size, state, rotation = 0){
     const painter = painters[type];
     if(!painter) return;
     ctx.save();
     ctx.translate(x, y);
+    ctx.rotate(rotation);
     ctx.scale(size/32, size/32);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';

@@ -7,10 +7,13 @@ import * as Utils from './utillib.js';
 import {Color} from './colorlib.js';
 import * as Config from './../config.js';
 import * as SignalLogic from './signallogic.js';
+import * as SignalPlacement from './signalplacement.js';
 
 export let railTracks = [];
+/** Name of the loaded track data file */
+
 /** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, shuntingLimits} */
-export let signalLogic = {yards: [], abandonedTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: [], postTracks: [], postSegments: new Map()};
+export let signalLogic = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: [], postTracks: [], postSegments: new Map()};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -393,6 +396,13 @@ export function addSignalPreview(){
     }
 }
 
+/** Debug: turns one group evaluation of the signal logic on or off, the map is loaded again by the caller */
+export function setSignalGroupEnabled(group, enabled){
+    const changed = SignalLogic.enabledGroups[group] != enabled;
+    SignalLogic.enabledGroups[group] = enabled;
+    return changed;
+}
+
 export function generateTrackSignage(){
     // Shunting limit signs, where the shunting limit of each station end ends (W5)
     signalLogic = SignalLogic.evaluate(railTracks);
@@ -404,6 +414,18 @@ export function generateTrackSignage(){
             minZoom: 0.15,
             tooltip: `<h2>Shunting Limit</h2>${SignalLogic.shuntingLimitDistance} meters from the end of the station`,
             tooltipHitzone: {radius: 10},
+        });
+    }
+    for(const signal of SignalPlacement.place(railTracks, signalLogic)){
+        markers.push({
+            type: 'signal',
+            signalType: signal.signalType,
+            state: signal.state,
+            position: signal.position,
+            direction: signal.direction,
+            minZoom: 0.15,
+            tooltip: `<h2>${SignalIcons.signalTypes[signal.signalType]}</h2>${signal.state ? 'State: '+signal.state : ''}`,
+            tooltipHitzone: {radius: 14},
         });
     }
     let yardMarkers = {};
@@ -750,6 +772,7 @@ export function setTrackColorMode(mode){
                 for(let railTrack of yard.tracks) yardByTrack.set(railTrack, yard);
             }
             const abandonedTracks = new Set(signalLogic.abandonedTracks);
+            const spurTracks = new Set(signalLogic.spurTracks);
             const serviceTracks = new Set(signalLogic.serviceTracks);
             const extraYardTracks = new Set(signalLogic.extraYardTracks);
             const stationTracks = new Set(signalLogic.stationTracks);
@@ -773,6 +796,7 @@ export function setTrackColorMode(mode){
             };
             modeFunction = (curve, railTrack) => {
                 if(abandonedTracks.has(railTrack)) curve.color = '#000';
+                else if(spurTracks.has(railTrack)) curve.color = '#e8a';
                 else if(serviceTracks.has(railTrack)) curve.color = '#82c';
                 else if(yardByTrack.has(railTrack)) curve.color = yardColor(yardByTrack.get(railTrack).id);
                 else if(extraYardTracks.has(railTrack)) curve.color = '#2cb';
@@ -786,6 +810,7 @@ export function setTrackColorMode(mode){
             };
             keyElement.innerHTML = `
             <span class="colorKey"><span style="background:#000"></span> Abandoned</span>
+            <span class="colorKey"><span style="background:#e8a"></span> Spur</span>
             <span class="colorKey"><span style="background:#82c"></span> Service</span>
             <span class="colorKey"><span style="background:#48f"></span> Yard</span>
             <span class="colorKey"><span style="background:#2cb"></span> Extra Yard Tracks</span>

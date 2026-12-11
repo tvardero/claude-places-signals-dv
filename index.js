@@ -503,7 +503,7 @@ export function redrawMap(){
             case 'signal':
                 if(!(marker.signalType.endsWith('Shunting') ? MapData.layers.shuntingSignals : MapData.layers.mainSignals) || !MapData.layers.signage) break;
                 marker.visible = true;
-                SignalIcons.drawSignalIcon(mapctx, marker.signalType, markerX, markerY, 52*MapData.view.pixelRatio, marker.state);
+                SignalIcons.drawSignalIcon(mapctx, marker.signalType, markerX, markerY, 52*MapData.view.pixelRatio, marker.state, marker.direction ? Math.atan2(marker.direction.x, marker.direction.z) : 0);
                 break;
             case 'demonstratorSpawn':
                 if(!(MapData.layers.demonstratorExact && MapData.layers.poi)) break;

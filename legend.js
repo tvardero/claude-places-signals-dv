@@ -8,6 +8,20 @@ import * as Index from './index.js';
 
 const settingsVersion = 1;
 
+/** Loads the map again after a signal group is turned on or off, several changes at once (settings applied together) make one load */
+let reloadTimer = null;
+function reloadSignalGroups(){
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(async () => {
+        if(!MapData.railTracks.length) return; // not loaded yet, the first load uses the switches as they are
+        const layout = document.getElementById('dropdown_track_layout');
+        const files = {'Double Tracked Valley': 'trackdata_dv_dt.json', 'Double Tracked Valley (Hard)': 'trackdata_dv_dt_hard.json'};
+        await Index.LoadMap('shop_items.json', files[layout?.value] ?? 'trackdata_dv.json', 'poi_dv.json');
+        Index.redrawMap();
+        MapData.setTrackColorMode(document.getElementById('dropdown_trackColor').value);
+    }, 50);
+}
+
 let settingEntries = [
     {
         label: 'Reset All',
@@ -211,6 +225,28 @@ let settingEntries = [
             }
         }
     },
+    {
+        label: '<hr><div class="quiet">Debug: signal logic groups</div>',
+        id: 'header_signalGroups',
+    },
+    ...[
+        ['abandoned', 'Abandoned'],
+        ['service', 'Service'],
+        ['yards', 'Yards'],
+        ['extraYard', 'Extra Yard'],
+        ['stationTracks', 'Station Tracks'],
+        ['spurs', 'Spurs'],
+        ['shuntingLimits', 'Shunting Limits'],
+        ['posts', 'Posts'],
+    ].map(([group, label]) => ({
+        label: `Evaluate ${label}`,
+        tooltip: 'Debug: when off, this group is not evaluated, and the groups after it work without it',
+        id: `toggle_signalGroup_${group}`,
+        state: true,
+        func: state =>{
+            if(MapData.setSignalGroupEnabled(group, state)) reloadSignalGroups(); // not at start-up, nothing changed then
+        },
+    })),
     {
         label: 'Track Layout',
         id: 'dropdown_track_layout',
