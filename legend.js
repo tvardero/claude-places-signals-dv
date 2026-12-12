@@ -45,6 +45,7 @@ let settingEntries = [
             'Track Random',
             'Curve Random',
             'Stations and posts',
+            'Signal circuits random',
             'Signal blocks random',
         ],
         state: 'Grade',
@@ -247,7 +248,6 @@ let settingEntries = [
         ['extraYard', 'Extra Yard'],
         ['stationTracks', 'Station Tracks'],
         ['spurs', 'Spurs'],
-        ['shuntingLimits', 'Shunting Limits'],
         ['posts', 'Posts'],
     ].map(([group, label]) => ({
         label: `Evaluate ${label}`,

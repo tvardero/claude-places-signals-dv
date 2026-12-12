@@ -7,13 +7,13 @@ import * as Utils from './utillib.js';
 import {Color} from './colorlib.js';
 import * as Config from './../config.js';
 import * as StationMap from './stationmap.js';
-import * as SignalBlocks from './signalblocks.js';
+import * as SignalCircuits from './signalcircuits.js';
 
 export let railTracks = [];
 /** Name of the loaded track data file */
 
-/** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, shuntingLimits} */
-export let stationMap = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], shuntingLimits: new Map(), shuntingLimitSigns: [], stationConnections: [], postTracks: [], postSegments: new Map()};
+/** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, postTracks} */
+export let stationMap = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: []};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -404,18 +404,8 @@ export function setSignalGroupEnabled(group, enabled){
 }
 
 export function generateTrackSignage(){
-    // Shunting limit signs, where the shunting limit of each station end ends (W5)
+    // Evaluates the station map, shunting limit markers will come with the signal evaluation
     stationMap = StationMap.evaluate(railTracks);
-    for(const sign of stationMap.shuntingLimitSigns){
-        markers.push({
-            type: 'shuntingLimit',
-            position: sign.position,
-            direction: sign.direction,
-            minZoom: 0.15,
-            tooltip: `<h2>Shunting Limit</h2>${StationMap.shuntingLimitDistance} meters from the end of the station`,
-            tooltipHitzone: {radius: 10},
-        });
-    }
     let yardMarkers = {};
     for(const railTrack of railTracks){
         let trackZoneData = {};
@@ -669,10 +659,10 @@ export function paintCurveRange(curve, from, to, color){
     (curve.segments ??= []).push({...Bezier.subCurve(curve.start, curve.h1, curve.h2, curve.end, t0, t1), color});
 }
 
-/** One random color per block number, evenly spread around the hue circle */
-function blockColor(block){
-    const hue = (block * 137.508) % 360;
-    const lightness = 50 + (block % 3) * 8;
+/** One color per number, spread around the hue circle so neighbours differ */
+function randomPieceColor(number){
+    const hue = (number * 137.508) % 360;
+    const lightness = 50 + (number % 3) * 8;
     const a = 0.8 * Math.min(lightness/100, 1 - lightness/100);
     const channel = n => {
         const k = (n + hue/30) % 12;
@@ -764,12 +754,12 @@ export function setTrackColorMode(mode){
             };
             keyElement.innerHTML = 'Random per individual track bezier curve';
             break;
-        case 'Signal blocks random':
+        case 'Signal circuits random':
             stationMap = StationMap.evaluate(railTracks);
-            const blockPieces = SignalBlocks.evaluate(railTracks, stationMap);
+            const circuitPieces = SignalCircuits.evaluate(railTracks, stationMap);
             modeFunction = (curve, railTrack) => {
-                curve.color = '#444';
-                const pieces = blockPieces.get(railTrack);
+                curve.color = '#444'; // Turntables are in no circuit
+                const pieces = circuitPieces.get(railTrack);
                 if(!pieces) return;
                 let offset = 0;
                 for(const other of railTrack.curves){
@@ -778,12 +768,18 @@ export function setTrackColorMode(mode){
                 }
                 const overlapping = pieces.filter(piece => piece.to > offset && piece.from < offset + curve.length);
                 if(!overlapping.length) return;
-                curve.color = blockColor(overlapping[0].block);
+                curve.color = randomPieceColor(overlapping[0].circuit);
                 if(overlapping.length > 1){
-                    for(const piece of overlapping) paintCurveRange(curve, Math.max(0, piece.from - offset), Math.min(curve.length, piece.to - offset), blockColor(piece.block));
+                    for(const piece of overlapping) paintCurveRange(curve, Math.max(0, piece.from - offset), Math.min(curve.length, piece.to - offset), randomPieceColor(piece.circuit));
                 }
             };
-            keyElement.innerHTML = 'Random per signal block: plain road or post, a switch joins its tracks. Dark: station, shunting limits, yards and other non-mainline tracks';
+            keyElement.innerHTML = 'Random per signal circuit: one per switch, one per plain track (split in parts of at most the maximum block length when longer), and a small one at each level crossing. Dark: turntables';
+            break;
+        case 'Signal blocks random':
+            modeFunction = curve => {
+                curve.color = '#444'; // No logic yet
+            };
+            keyElement.innerHTML = 'Random per signal block: not made yet';
             break;
         case 'Stations and posts':
             // Everything is evaluated first and stored in stationMap, the coloring below only reads it
@@ -824,10 +820,6 @@ export function setTrackColorMode(mode){
                 else if(stationTracks.has(railTrack)) curve.color = '#fe0';
                 else if(postTracks.has(railTrack)) curve.color = '#f22';
                 else curve.color = '#aaa';
-                // Shunting limits are painted over the curve for just the part that is inside them
-                for(let range of stationMap.shuntingLimits.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f80');
-                // Parts of tracks that are post between the end of a shunting limit and the post
-                for(let range of stationMap.postSegments.get(curve) ?? []) paintCurveRange(curve, range.from, range.to, '#f22');
             };
             keyElement.innerHTML = `
             <span class="colorKey"><span style="background:#000"></span> Abandoned</span>
@@ -836,7 +828,6 @@ export function setTrackColorMode(mode){
             <span class="colorKey"><span style="background:#48f"></span> Yard</span>
             <span class="colorKey"><span style="background:#2cb"></span> Extra Yard Tracks</span>
             <span class="colorKey"><span style="background:#fe0"></span> Station Track</span>
-            <span class="colorKey"><span style="background:#f80"></span> Shunting Limit</span>
             <span class="colorKey"><span style="background:#f22"></span> Post</span>
             <span class="colorKey"><span style="background:#aaa"></span> Mainline</span>`;
             break;

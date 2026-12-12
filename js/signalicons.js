@@ -13,6 +13,8 @@ export const signalTypes = {
     smallShunting: 'Small shunting signal',
     abs: 'Automatic block signal',
     departureRepeater: 'Departure repeater signal',
+    wrongSideLeft: 'Wrong side signal (placed on the left)',
+    wrongSideRight: 'Wrong side signal (placed on the right)',
 };
 
 /** States an icon can show, for the types that have more than one: repeaters show their number */
@@ -76,6 +78,26 @@ function label(ctx, text, y, size = 6){
     ctx.fillText(text, 0, y);
 }
 
+/** A signal that stands on the other side of the track than usual: a black triangle on a white plate, on a very short pole.
+ * @param {number} direction -1 for a signal placed on the left (the triangle points left), 1 for one placed on the right */
+function wrongSide(ctx, direction){
+    ctx.beginPath();
+    ctx.roundRect(-5.5, -5, 11, 11, 1.5);
+    ctx.fillStyle = colors.w;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = colors.body;
+    ctx.stroke();
+    mast(ctx, 6, 9);
+    ctx.beginPath();
+    ctx.moveTo(3.2*direction, 0.5);
+    ctx.lineTo(-2.8*direction, -2.8);
+    ctx.lineTo(-2.8*direction, 3.8);
+    ctx.closePath();
+    ctx.fillStyle = colors.body;
+    ctx.fill();
+}
+
 const painters = {
     // Five lamps, the speed bars (yellow, green) under the head tell the speed the next block allows
     entry(ctx){
@@ -132,6 +154,12 @@ const painters = {
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = colors.g;
         ctx.stroke();
+    },
+    wrongSideLeft(ctx){
+        wrongSide(ctx, -1);
+    },
+    wrongSideRight(ctx){
+        wrongSide(ctx, 1);
     },
 };
 
