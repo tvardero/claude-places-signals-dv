@@ -79,6 +79,7 @@ export function evaluate(railTracks){
     // nothing is claimed as a shunting limit. Then the station tracks are evaluated again, up to maxLimitRounds times
     const roadSeeds = new Map(); // road -> station
     let stationNames, stationTracks, spurTracks;
+    let shuntingLimitSigns = [];
     for(let round=0; round<maxLimitRounds; round++){
         stationNames = enabledGroups.stationTracks ? evaluateStationTracks(railTracks, trackGroups, taken, abandoned, yardEdges, roadSeeds) : new Map();
         stationTracks = [...stationNames.keys()];
@@ -90,7 +91,9 @@ export function evaluate(railTracks){
         // Abandoned tracks are not station tracks: tracks next to them are not next to a station
         const everyStationTrack = new Set([...taken].filter(railTrack => !abandoned.has(railTrack)).concat(stationTracks));
         const nameOf = stationNameResolver(railTracks, trackGroups, stationNames, everyStationTrack);
-        const newRoads = evaluateShuntingLimits(railTracks, everyStationTrack, nameOf, spurTracks).roadsBetween
+        const probe = evaluateShuntingLimits(railTracks, everyStationTrack, nameOf, spurTracks);
+        shuntingLimitSigns = probe.signs;
+        const newRoads = probe.roadsBetween
             .filter(road => !roadSeeds.has(road.railTrack) && !stationNames.has(road.railTrack));
         if(!newRoads.length) break;
         newRoads.forEach(road => roadSeeds.set(road.railTrack, road.station));
@@ -98,11 +101,11 @@ export function evaluate(railTracks){
 
     const posts = enabledGroups.posts ? evaluatePosts(railTracks, new Set([...taken, ...stationTracks, ...spurTracks])) : {postTracks: []};
 
-    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, ...posts};
+    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimitSigns, ...posts};
 }
 
 /** Plain tracks with one end that touches no other track, and the other one that does */
-function deadEndTracks(railTracks){
+export function deadEndTracks(railTracks){
     const touching = {};
     for(let railTrack of railTracks){
         if(!railTrack.curves.length) continue;
@@ -198,8 +201,12 @@ const isParkingYardTrack = railTrack => railTrack.isYard && railTrack.yardStatio
 /** Tracks with usage D in their name, like [Y]_[CS]_[B-02-D] */
 const isDUsageYardTrack = railTrack => railTrack.isYard && railTrack.yardStation && railTrack.yardUsage == 'D';
 /** Turntables, parking yard tracks (P), D usage yard tracks, and M and T* yard tracks */
-const isServiceTrack = railTrack => railTrack.isTurntable || isParkingYardTrack(railTrack) || isDUsageYardTrack(railTrack)
+const isServiceTrack = railTrack => railTrack.isTurntable || isHardcodedServiceTrack(railTrack) || isParkingYardTrack(railTrack) || isDUsageYardTrack(railTrack)
     || (railTrack.isYard && railTrack.yardStation && (railTrack.yardName == 'M' || /^T/.test(railTrack.yardName ?? '')));
+/** Tracks that are service tracks although nothing in their name says so, by name and number (the order among the tracks of that name):
+ * the spur at Iron Mine East (IME) */
+const hardcodedServiceTracks = [{name: 'Road 3', number: 1}];
+const isHardcodedServiceTrack = railTrack => hardcodedServiceTracks.some(({name, number}) => railTrack.name == name && railTrack.number == number);
 /** A yard tracks */
 const isExtraYardTrack = railTrack => railTrack.isYard && railTrack.yardStation && railTrack.yardName == 'A';
 /** Yard names that are not yards */
@@ -438,13 +445,18 @@ function evaluateStationTracks(railTracks, trackGroups, taken, abandoned = new S
 }
 
 /** Meters from the end of a station where the shunting limit is placed */
-export const shuntingLimitDistance = 300;
+export let shuntingLimitDistance = 300;
+
+/** Sets the length of the shunting limit (from the settings), the logic has to be evaluated again */
+export function setShuntingLimitDistance(meters){
+    shuntingLimitDistance = meters;
+}
 
 /** Meters of plain track after the end of a limit where the limits of the same station are looked for */
 const shuntingLimitSearchDistance = 600;
 
-/** Meters from the middle of the track to where the shunting limit sign stands */
-export const shuntingLimitSignOffset = 3.5;
+/** Meters from the middle of the track to where signals and signs stand */
+export const shuntingLimitSignOffset = 2.25;
 
 /**
  * Shunting limits.
@@ -453,7 +465,7 @@ export const shuntingLimitSignOffset = 3.5;
  *    - a junction passed from one of its exits is only passed toward its entry,
  *    - a junction passed from its entry is passed through all of its exits, separately.
  *    It also never steps to a point closer to the station along the track than the one it is on.
- * 3. The growth stops shuntingLimitDistance meters from the station track. A track section is only partly inside the limit when
+ * 3. The growth stops shuntingLimitDistance meters from the station track, or in the middle between the station and the nearest end of another station (limits of two stations do not overlap). A track section is only partly inside the limit when
  *    the limit falls in the middle of it, that part is given as a range in meters along the curve, the tracks themselves are not split.
  * 4. From the end of every limit the same plain track is followed shuntingLimitSearchDistance meters further, up to the first
  *    junction. If a limit of another end of the same station is passed on the way, that plain track is given back in
@@ -525,6 +537,33 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
             }
         }
 
+        // How far every point is from the nearest end of another station: the limits of two stations do not overlap, they meet in the
+        // middle between the stations (the limit stops where it is as far from its own station as from the other one)
+        const otherDistance = {};
+        const otherOpen = new Set();
+        for(let [otherSource, otherStations] of sources){
+            if(otherSource == source || [...otherStations].some(station => sourceStations.has(station))) continue;
+            otherDistance[otherSource] = 0;
+            otherOpen.add(otherSource);
+        }
+        while(otherOpen.size){
+            let current = null;
+            for(let key of otherOpen){
+                if(current == null || otherDistance[key] < otherDistance[current]) current = key;
+            }
+            otherOpen.delete(current);
+            if(otherDistance[current] >= 2*shuntingLimitDistance) continue;
+            for(let railTrack of touching[current]){
+                if(!walkable(railTrack)) continue;
+                const to = otherEnd(railTrack, current);
+                const toDistance = otherDistance[current] + trackLength(railTrack);
+                if(otherDistance[to] == null || toDistance < otherDistance[to]){
+                    otherDistance[to] = toDistance;
+                    otherOpen.add(to);
+                }
+            }
+        }
+
         // Walk out in every direction, but only ever to points further from the station than where we are
         const best = {}; // point key -> most distance left when arriving there, so a point is not walked twice
         const queue = [{key: source, left: shuntingLimitDistance, from: null}];
@@ -542,7 +581,17 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
                 if(!coverage.has(railTrack)) coverage.set(railTrack, new Map());
                 const trackCoverage = coverage.get(railTrack);
                 const trackLengthHere = trackLength(railTrack);
-                const coveredHere = Math.min(left, trackLengthHere);
+                // How far it goes on this track: not past the middle between this station and the nearest other one
+                let leftHere = left;
+                const walkedHere = shuntingLimitDistance - left;
+                const otherHere = otherDistance[key] ?? Infinity, otherThere = otherDistance[to] ?? Infinity;
+                if(otherHere < Infinity || otherThere < Infinity){
+                    if(walkedHere >= otherHere) continue; // already in the middle or beyond
+                    const middle = (otherThere + trackLengthHere - walkedHere)/2;
+                    if(middle < Math.min(left, trackLengthHere)) leftHere = Math.max(middle, 0);
+                    if(leftHere <= 0) continue;
+                }
+                const coveredHere = Math.min(leftHere, trackLengthHere);
                 for(let station of sourceStations){
                     if(!trackCoverage.has(station)) trackCoverage.set(station, []);
                     trackCoverage.get(station).push({...(keys0Forward(railTrack, key) ? {from: 0, to: coveredHere} : {from: trackLengthHere - coveredHere, to: trackLengthHere}), source});
@@ -550,7 +599,7 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
                 const keys = trackKeys.get(railTrack);
                 const forward = keys[0] == key;
                 const ordered = forward ? railTrack.curves : [...railTrack.curves].reverse();
-                let remaining = left;
+                let remaining = leftHere;
                 for(let curveIndex=0; curveIndex<ordered.length; curveIndex++){
                     const curve = ordered[curveIndex];
                     if(remaining <= 0) break;
@@ -567,7 +616,7 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
                         const position = Bezier.evaluatePoint(curve.start, curve.h1, curve.h2, curve.end, t);
                         const velocity = Bezier.evaluateVelocity(curve.start, curve.h1, curve.h2, curve.end, t);
                         const speed = Math.hypot(velocity.x, velocity.z) || 1;
-                        const signKey = `${position.x.toFixed(0)}|${position.z.toFixed(0)}`;
+                        const signKey = `${position.x.toFixed(0)}|${position.z.toFixed(0)}|${forward ? 1 : 0}`; // facing both ways at the middle between two stations
                         if(!signKeys.has(signKey)){
                             signKeys.add(signKey);
                             const direction = {x: (forward ? 1 : -1) * velocity.x / speed, z: (forward ? 1 : -1) * velocity.z / speed};
@@ -679,12 +728,18 @@ function stationNameResolver(railTracks, trackGroups, stationNames, everyStation
 }
 
 /**
- * Meters of track the shortest block needs. A road shorter than this has no room for a block. The sidings of the double track
- * maps are 602 m and longer, apart from three short ones (262, 388 and 452 m), so 600 m fits every regular siding.
+ * Meters of track the shortest block needs (the default, set from the settings). A road shorter than this has no room for a block.
+ * The sidings of the double track maps are 602 m and longer, apart from three short ones (262, 388 and 452 m), so with 600 m every regular siding fits.
  */
-export const minBlockLength = 600;
+export let minBlockLength = 800;
 /** Meters of track the longest block has */
-export const maxBlockLength = 1000;
+export let maxBlockLength = 2000;
+
+/** Sets the block lengths (from the settings), the modules that import them see the new values. The logic has to be evaluated again. */
+export function setBlockLengths(min, max){
+    minBlockLength = min;
+    maxBlockLength = max;
+}
 
 /**
  * Posts.

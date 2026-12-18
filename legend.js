@@ -22,6 +22,22 @@ function reloadSignalGroups(){
     }, 50);
 }
 
+/** Applies a block length from the settings and loads the map again when it changed, false (not accepted) for a value that is no whole number */
+function setBlockLengthSetting(which, meters){
+    const changed = MapData.setBlockLength(which, meters);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the shunting limit length from the settings, the map is loaded again when it changed */
+function setShuntingLimitSetting(meters){
+    const changed = MapData.setShuntingLimitLength(meters);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
 let settingEntries = [
     {
         label: 'Reset All',
@@ -101,6 +117,16 @@ let settingEntries = [
                 state: true,
                 func: state =>{
                     MapData.layers.mainSignals = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'ABS Signals',
+                id: 'toggle_absSignals',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.absSignals = state;
                     MapData.view.dirty = true;
                 },
             },
@@ -238,8 +264,117 @@ let settingEntries = [
         }
     },
     {
+        label: '<hr><div class="quiet">Signal placement rules</div>',
+        id: 'header_signalPlacementRules',
+    },
+    {
+        label: 'Allow placing signal on wrong side to increase visibility',
+        tooltip: 'When a signal can not be seen well from its usual side of the track, it may be placed on the other side',
+        id: 'toggle_placementRule_allowWrongSide',
+        saveState: true,
+        state: false,
+        func: state =>{
+            if(MapData.setPlacementRule('allowWrongSide', state)) reloadSignalGroups(); // not at start-up, nothing changed then
+        },
+    },
+    {
+        label: 'Shunting limit length (m)',
+        tooltip: 'Meters from the end of a station where its shunting limit (W5 sign) is. Whole meters',
+        id: 'integer_shuntingLimitLength',
+        saveState: true,
+        state: 300,
+        func: state => setShuntingLimitSetting(state),
+    },
+    {
+        label: 'Minimal block length (m)',
+        tooltip: 'Meters of track the shortest signal block needs: shorter roads are posts, shorter blocks are not signaled. Whole meters',
+        id: 'integer_minBlockLength',
+        saveState: true,
+        state: 800,
+        func: state => setBlockLengthSetting('min', state),
+    },
+    {
+        label: 'Maximal block length (m)',
+        tooltip: 'Meters of track the longest signal block has: longer plain tracks are split. Whole meters, not shorter than the minimal block length',
+        id: 'integer_maxBlockLength',
+        saveState: true,
+        state: 2000,
+        func: state => setBlockLengthSetting('max', state),
+    },
+    {
+        label: 'Distant signal minimum (m)',
+        tooltip: 'The least meters of mainline before an entry signal that a distant signal needs: when there is less, no distant signal is placed. Whole meters',
+        id: 'integer_distantMinimum',
+        saveState: true,
+        state: 200,
+        func: state =>{
+            if(!Number.isInteger(state) || state < 1) return false;
+            if(MapData.setPlacementRule('distantMinimum', state)) reloadSignalGroups();
+            return true;
+        },
+    },
+    {
+        label: 'Distant signal maximum (m)',
+        tooltip: 'The most meters before an entry signal where its distant signal stands: less when the mainline is shorter, none when an ABS signal is on the way. Whole meters',
+        id: 'integer_distantMaximum',
+        saveState: true,
+        state: 800,
+        func: state =>{
+            if(!Number.isInteger(state) || state < 1) return false;
+            if(MapData.setPlacementRule('distantMaximum', state)) reloadSignalGroups();
+            return true;
+        },
+    },
+    ...[
+        ['repeaterIncrement', 'Repeater signal increment (m)', 'Meters between the places where a repeater signal is looked for, back from the entry signal. Repeaters stand within three increments of the entry signal', 100, 1, null],
+        ['repeaterAngle', 'Repeater signal angle (deg)', 'A repeater signal is placed where the track turns more than this many degrees from the signal before it', 45, 1, 180],
+        ['repeaterMax', 'Maximum repeater signals', 'The most repeater signals (I, II, III) an entry signal gets, 0 to 3', 3, 0, 3],
+    ].map(([rule, label, tooltip, state, min, max]) => ({
+        label,
+        tooltip,
+        id: 'integer_' + rule,
+        saveState: true,
+        state,
+        min,
+        max,
+        func: value =>{
+            if(!Number.isInteger(value) || value < min || (max != null && value > max)) return false;
+            if(MapData.setPlacementRule(rule, value)) reloadSignalGroups();
+            return true;
+        },
+    })),
+    {
+        label: 'Recompile signals',
+        tooltip: 'The signal logic is worked out once and kept in the local storage. This works it out again, which also happens by itself when nothing is stored',
+        id: 'button_recompileSignals',
+        func: () =>{
+            MapData.clearCompiledSignals();
+            reloadSignalGroups();
+        },
+    },
+    {
         label: '<hr><div class="quiet">Debug: signal logic groups</div>',
         id: 'header_signalGroups',
+    },
+    {
+        label: 'Circuit areas',
+        tooltip: 'Debug: draws the area (4 m wide, curved with the track) that every circuit piece takes, to see where circuits end and touch',
+        id: 'toggle_circuitAreas',
+        state: false,
+        func: state =>{
+            MapData.layers.circuitAreas = state;
+            MapData.view.dirty = true;
+        },
+    },
+    {
+        label: 'No ABS zones',
+        tooltip: 'Debug: draws in orange the stretches where no ABS signal is placed, the track that entry signals were moved over',
+        id: 'toggle_noAbsZones',
+        state: false,
+        func: state =>{
+            MapData.layers.noAbsZones = state;
+            MapData.view.dirty = true;
+        },
     },
     ...[
         ['abandoned', 'Abandoned'],
@@ -485,6 +620,32 @@ function addSettingEntry(thisSetting, parent, indent=0){
                 thisSetting.func(thisSetting.state);
             }
             break;
+        case 'integer':
+            thisSetting.inputElement = document.createElement('input');
+            thisSetting.inputElement.type = 'number';
+            thisSetting.inputElement.step = 1;
+            thisSetting.inputElement.min = thisSetting.min ?? 1;
+            if(thisSetting.max != null) thisSetting.inputElement.max = thisSetting.max;
+            thisSetting.inputElement.value = thisSetting.state;
+            thisSetting.inputElement.style.width = '6em';
+            if(thisSetting.func){
+                // Applied when the entry is done, not at every key
+                thisSetting.inputElement.addEventListener('change', e => {
+                    const value = Number(e.target.value);
+                    if(e.target.value === '' || !Number.isInteger(value) || value < Number(e.target.min) || (e.target.max !== '' && value > Number(e.target.max))){
+                        e.target.value = thisSetting.state; // not a whole number: the old one stays
+                        return;
+                    }
+                    if(thisSetting.func(value) === false){
+                        e.target.value = thisSetting.state; // not accepted: the old one stays
+                        return;
+                    }
+                    thisSetting.state = value;
+                    if(thisSetting.saveState) saveSetting(thisSetting.id, value);
+                });
+                thisSetting.func(thisSetting.state);
+            }
+            break;
         case 'field':
             thisSetting.inputElement = document.createElement('input');
             thisSetting.inputElement.type = 'text';
@@ -563,6 +724,7 @@ function resetSettingEntry(entry){
         case 'dropdown':
         case 'slider':
         case 'field':
+        case 'integer':
             entry.inputElement.value = entry.state;
             break;
     }
@@ -570,6 +732,7 @@ function resetSettingEntry(entry){
         case 'toggle':
         case 'dropdown':
         case 'slider':
+        case 'integer':
             if(entry.func) entry.func(entry.state);
     }
     if(entry.children){

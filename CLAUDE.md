@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+Unofficial community map for Derail Valley: a static web app that draws the tracks, speed signs, grades, signals and points of interest on a canvas.
+
+## Where things are documented
+
+- `README.md` lists every rule the logic follows (track categories, circuits, signal placement, routing). Read the relevant section before changing logic. When you change a rule, update the README in the same change.
+- Doc comments in the code describe the same rules in more detail. When the two disagree with the code, the code wins.
+
+## Stack and running
+
+- Plain browser JavaScript as ES modules. No build step, no package manager, no tests.
+- Serve the folder statically and open `index.html`. ES modules do not load from `file://`, so use any static server, for example `python3 -m http.server`.
+- Data files are JSON in the repo root (`trackdata_*.json`, `poi_dv.json`, `shop_items.json`). Do not edit the large `trackdata_*.json` files by hand.
+
+## Layout
+
+- `index.html`, `style.css`: page and styles.
+- `index.js`: canvas drawing, marker rendering and the main loop.
+- `legend.js`: the settings panel and legend. Settings are defined there, with `saveState` for the ones kept in local storage.
+- `config.js`: constants, colors, sprite bounds and routing numbers.
+- `js/mapdata.js`: loads the map data, holds the layers and the view, and keeps the compiled signal data in local storage.
+- `js/stationmap.js`: sorts tracks into categories (yards, spurs, posts, ...) and finds shunting limits.
+- `js/signalcircuits.js`: cuts tracks into signal circuits.
+- `js/signalplacement.js`: places signs and signals on the circuits.
+- `js/signalicons.js`: signal icons, drawn with canvas paths.
+- `js/signalblocks.js`: empty on purpose, the logic is to be written again.
+- `js/pathfinder.js`, `js/directions.js`: routing and the directions panel.
+- `js/bezierlib.js`, `js/vectorlib.js`, `js/colorlib.js`, `js/utillib.js`, `js/spritelib.js`: helpers.
+- `CommunityMapTool`, `CommunityMapLocation`, `terrains`: the tool, the location mod and the terrain images.
+
+## Signal logic pipeline
+
+Station map, then circuits, then placement. Each stage only reads the output of the one before it and never changes the tracks.
+
+- Block lengths and the shunting limit length are `export let` values in `stationmap.js`, set through their setter functions. Other modules see the new values, but the logic must then be evaluated again.
+- Placement rules live in `rules` in `signalplacement.js`, and are set through `MapData.setPlacementRule`.
+- Signal results are cached in local storage. **When you change the signal logic, bump the version constant in `js/mapdata.js`**, or old stored results will be used.
+- Debug layers (circuit areas, no ABS zones) and the logic group switches (`enabledGroups`) exist to check the logic on the map. Use them when changing it.
+
+## Code style
+
+Match the existing code:
+
+- 4 spaces, single quotes, semicolons, `'use strict';` at the top of each file.
+- No space between a keyword and its parenthesis, and the brace on the same line: `if(x){`, `for(let a of b){`, `function name(a){`.
+- Arrow functions without parentheses for one argument: `track => track.curves.length`.
+- Positions are `{x, z}` (`y` is height). Distances are in meters. Directions are unit vectors.
+- Write doc comments (`/** ... */`) for functions, constants and rules, and keep the numbered rules in them in step with the code.
+- Prefer small named constants for every tolerance and distance, with a comment that says the unit.
+
+## Working rules
+
+- This fork is the user's. Remotes: `origin` is the upstream project (PyroNicampt), `claude-places-signals` is the user's own repo. Do not push to `origin`.
+- The upstream project asks contributors not to use AI-generated code in pull requests. Do not open pull requests against upstream.
+- Do not commit unless asked. The user commits in checkpoints.
+- Do not change the track data files, and do not rename exported functions without checking the other modules and `index.js` and `legend.js`.

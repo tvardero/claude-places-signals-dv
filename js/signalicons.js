@@ -12,6 +12,9 @@ export const signalTypes = {
     bigShunting: 'Big shunting signal',
     smallShunting: 'Small shunting signal',
     abs: 'Automatic block signal',
+    absS1a: 'Automatic block signal (with S1a)',
+    absLast: 'Automatic block signal (last, W18)',
+    absS1aLast: 'Automatic block signal (with S1a, last, W18)',
     departureRepeater: 'Departure repeater signal',
     wrongSideLeft: 'Wrong side signal (placed on the left)',
     wrongSideRight: 'Wrong side signal (placed on the right)',
@@ -98,6 +101,26 @@ function wrongSide(ctx, direction){
     ctx.fill();
 }
 
+/** W18, under the last automatic block signal before a post or a station: a small white board with a hollow circle around a large dot
+ * @param {number} top Top edge of the board */
+function w18(ctx, top){
+    ctx.beginPath();
+    ctx.roundRect(-4.5, top, 9, 9, 1);
+    ctx.fillStyle = colors.w;
+    ctx.fill();
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = colors.body;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, top + 4.5, 3, 0, Math.PI*2);
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, top + 4.5, 1.4, 0, Math.PI*2);
+    ctx.fillStyle = colors.body;
+    ctx.fill();
+}
+
 const painters = {
     // Five lamps, the speed bars (yellow, green) under the head tell the speed the next block allows
     entry(ctx){
@@ -138,6 +161,20 @@ const painters = {
         label(ctx, 'ABS', -13);
         const bottom = head(ctx, 'gry', -10);
         mast(ctx, bottom, 16);
+    },
+    // The same with a fourth lamp, a red one at the bottom (S1a)
+    absS1a(ctx){
+        label(ctx, 'ABS', -15);
+        const bottom = head(ctx, 'gryr', -12);
+        mast(ctx, bottom, 16);
+    },
+    absLast(ctx){
+        painters.abs(ctx);
+        w18(ctx, 5);
+    },
+    absS1aLast(ctx){
+        painters.absS1a(ctx);
+        w18(ctx, 7);
     },
     // A hollow green circle on a backboard, on a pole
     departureRepeater(ctx){
