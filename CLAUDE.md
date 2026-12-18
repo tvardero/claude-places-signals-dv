@@ -4,7 +4,7 @@ Unofficial community map for Derail Valley: a static web app that draws the trac
 
 ## Where things are documented
 
-- The GitHub wiki (https://github.com/tvardero/claude-places-signals-dv/wiki, git repo `claude-places-signals-dv.wiki.git`) lists every rule the logic follows: Settings, Track-categories, Signal-circuits, Signal-placement, Signal-layers-and-icons, Map-rules, Routing. Read the relevant page before changing logic. When you change a rule, update the wiki page in the same change.
+- The GitHub wiki (https://github.com/tvardero/claude-places-signals-dv/wiki, git repo `claude-places-signals-dv.wiki.git`) lists every rule the logic follows: Settings, Track-categories, Signal-circuits, Signal-placement, Signal-layers-and-icons, Map-rules, Routing. The pages are kept in `docs/wiki/` and the `Sync wiki` workflow copies them to the wiki on every push to main, so edit them there, never in the wiki web UI. Read the relevant page before changing logic. When you change a rule, update the page in `docs/wiki/` in the same change.
 - Doc comments in the code describe the same rules in more detail. When the wiki or the comments disagree with the code, the code wins.
 
 ## Stack and running
