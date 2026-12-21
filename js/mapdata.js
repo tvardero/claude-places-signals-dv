@@ -395,14 +395,6 @@ export function addSignalPreview(){
                 previewIndex++;
             }
         }
-        markers.push({
-            type: 'shuntingLimit',
-            position: {x: smStation.position.x + (previewIndex - 5)*90, y: smStation.position.y, z: smStation.position.z - 80},
-            direction: {x: 0, z: 1},
-            minZoom: 0.15,
-            tooltip: `<h2>Shunting Limit (W5)</h2>`,
-            tooltipHitzone: {radius: 10},
-        });
     }
 }
 
@@ -444,7 +436,7 @@ export function setSignalGroupEnabled(group, enabled){
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 9;
+const compiledVersion = 10;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers, zones}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 

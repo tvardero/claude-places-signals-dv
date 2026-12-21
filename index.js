@@ -503,26 +503,8 @@ export function redrawMap(){
                 mapctx.stroke();
                 break;
             }
-            case 'shuntingLimit':
-                // W5: white half circle with a black outline, the round side facing away from the station
-                if(!(MapData.layers.shuntingSignals && MapData.layers.signage)) break;
-                marker.visible = true;
-                {
-                    const radius = 8*MapData.view.pixelRatio;
-                    const facing = Math.atan2(-marker.direction.z, marker.direction.x); // Map z points up the screen
-                    mapctx.beginPath();
-                    mapctx.arc(markerX, markerY, radius, facing - Math.PI/2, facing + Math.PI/2);
-                    mapctx.closePath();
-                    mapctx.fillStyle = '#fff';
-                    mapctx.strokeStyle = '#000';
-                    mapctx.lineJoin = 'round';
-                    mapctx.lineWidth = 2*MapData.view.pixelRatio;
-                    mapctx.fill();
-                    mapctx.stroke();
-                }
-                break;
             case 'signal':
-                const signalLayer = marker.signalType.endsWith('Shunting') ? 'shuntingSignals' : (marker.signalType == 'distant' || marker.signalType == 'repeater') ? 'distantSignals' : marker.signalType.startsWith('abs') ? 'absSignals' : 'mainSignals';
+                const signalLayer = (marker.signalType.endsWith('Shunting') || marker.signalType == 'shuntingLimit') ? 'shuntingSignals' : (marker.signalType == 'distant' || marker.signalType == 'repeater') ? 'distantSignals' : marker.signalType.startsWith('abs') ? 'absSignals' : 'mainSignals';
                 if(!MapData.layers[signalLayer] || !MapData.layers.signage) break;
                 marker.visible = true;
                 SignalIcons.drawSignalIcon(mapctx, marker.signalType, markerX, markerY, 52*MapData.view.pixelRatio, marker.state, marker.direction ? Math.atan2(marker.direction.x, marker.direction.z) : 0);

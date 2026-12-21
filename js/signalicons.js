@@ -11,6 +11,8 @@ export const signalTypes = {
     distant: 'Distant signal',
     bigShunting: 'Big shunting signal',
     smallShunting: 'Small shunting signal',
+    shuntingLimit: 'Shunting limit (W5)',
+    dwarfExit: 'Dwarf exit signal',
     abs: 'Automatic block signal',
     absS1a: 'Automatic block signal (with S1a)',
     absLast: 'Automatic block signal (last, W18)',
@@ -37,16 +39,19 @@ const colors = {
 };
 
 /** Black plate with a white outline and the given lamps from top to bottom, centered on x = 0.
- * @param {string} lamps Lamp letters, top to bottom
+ * @param {string} lamps Lamp letters, row by row from the top (`columns` letters per row)
  * @param {number} top Top edge of the plate
  * @param {string} [lit] If given, only the lamp with this letter is lit, the rest are dark
+ * @param {number} [columns] Lamps per row
  * @returns {number} Bottom edge of the plate
  */
-function head(ctx, lamps, top, lit){
+function head(ctx, lamps, top, lit, columns = 1){
     const spacing = 4, radius = 1.7;
-    const height = lamps.length * spacing + 2;
+    const rows = Math.ceil(lamps.length / columns);
+    const height = rows * spacing + 2;
+    const halfWidth = columns * spacing / 2 + 1.6;
     ctx.beginPath();
-    ctx.roundRect(-3.6, top, 7.2, height, 2);
+    ctx.roundRect(-halfWidth, top, halfWidth*2, height, 2);
     ctx.fillStyle = colors.body;
     ctx.fill();
     ctx.lineWidth = 1;
@@ -54,7 +59,8 @@ function head(ctx, lamps, top, lit){
     ctx.stroke();
     [...lamps].forEach((lamp, i) => {
         ctx.beginPath();
-        ctx.arc(0, top + 1 + spacing*(i + 0.5), radius, 0, Math.PI*2);
+        const column = i % columns, row = Math.floor(i / columns);
+        ctx.arc(spacing*(column + 0.5 - columns/2), top + 1 + spacing*(row + 0.5), radius, 0, Math.PI*2);
         ctx.fillStyle = (lit && lamp != lit) ? colors.off : colors[lamp];
         ctx.fill();
     });
@@ -81,7 +87,7 @@ function label(ctx, text, y, size = 6){
     ctx.fillText(text, 0, y);
 }
 
-/** A signal that stands on the other side of the track than usual: a black triangle on a white plate, on a very short pole.
+/** A signal that stands on the other side of the track than usual: a black triangle on a white plate, a small sign on a short pole.
  * @param {number} direction -1 for a signal placed on the left (the triangle points left), 1 for one placed on the right */
 function wrongSide(ctx, direction){
     ctx.beginPath();
@@ -138,24 +144,29 @@ const painters = {
     },
     // Repeats the signal ahead, the number tells which repeater of the (up to three) it is
     repeater(ctx, state){
-        label(ctx, 'REPEAT', -14);
-        const bottom = head(ctx, 'ygw', -11);
-        mast(ctx, bottom, bottom + 2);
-        label(ctx, state ?? 'I', bottom + 8, 8);
+        label(ctx, 'REPEAT', -13);
+        const bottom = head(ctx, 'ygw', -10);
+        mast(ctx, bottom, 16);
+        label(ctx, state ?? 'I', 10, 8);
     },
     distant(ctx){
         label(ctx, 'DIST', -13);
-        const bottom = head(ctx, 'gy', -8);
+        const bottom = head(ctx, 'gy', -10);
         mast(ctx, bottom, 16);
     },
     // On a pole
     bigShunting(ctx){
-        const bottom = head(ctx, 'bw', -8);
+        const bottom = head(ctx, 'bw', -10);
         mast(ctx, bottom, 16);
     },
     // The same, low, without a pole
     smallShunting(ctx){
         head(ctx, 'bw', -5);
+    },
+    // Two lamps wide, three high (green yellow / red white / yellow yellow), low, without a pole, with the EXIT label over it
+    dwarfExit(ctx){
+        label(ctx, 'EXIT', -10);
+        head(ctx, 'gyrwyy', -7, undefined, 2);
     },
     abs(ctx){
         label(ctx, 'ABS', -13);
@@ -164,8 +175,8 @@ const painters = {
     },
     // The same with a fourth lamp, a red one at the bottom (S1a)
     absS1a(ctx){
-        label(ctx, 'ABS', -15);
-        const bottom = head(ctx, 'gryr', -12);
+        label(ctx, 'ABS', -13);
+        const bottom = head(ctx, 'gryr', -10);
         mast(ctx, bottom, 16);
     },
     absLast(ctx){
@@ -179,18 +190,30 @@ const painters = {
     // A hollow green circle on a backboard, on a pole
     departureRepeater(ctx){
         ctx.beginPath();
-        ctx.roundRect(-4.5, -8, 9, 9, 1.5);
+        ctx.roundRect(-4.5, -10, 9, 9, 1.5);
         ctx.fillStyle = colors.body;
         ctx.fill();
         ctx.lineWidth = 1;
         ctx.strokeStyle = colors.outline;
         ctx.stroke();
-        mast(ctx, 1, 16);
+        mast(ctx, -1, 16);
         ctx.beginPath();
-        ctx.arc(0, -3.5, 2.6, 0, Math.PI*2);
+        ctx.arc(0, -5.5, 2.6, 0, Math.PI*2);
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = colors.g;
         ctx.stroke();
+    },
+    // W5, the end of the shunting limit: a white half circle on a short pole, the round side looks away from the station
+    shuntingLimit(ctx){
+        ctx.beginPath();
+        ctx.arc(0, 1, 6, Math.PI, 0);
+        ctx.closePath();
+        ctx.fillStyle = colors.w;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = colors.body;
+        ctx.stroke();
+        mast(ctx, 1, 9);
     },
     wrongSideLeft(ctx){
         wrongSide(ctx, -1);

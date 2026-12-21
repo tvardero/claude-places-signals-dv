@@ -88,13 +88,8 @@ export function shuntingLimitMarkers(stationMap, railTracks, circuits){
         limits.push(placement);
         const {position, direction} = placementPoint(placement);
         taken.push(position);
-        markers.push({
-            type: 'shuntingLimit',
-            position,
-            direction,
-            minZoom: 0.15,
-            tooltip: `<h2>Shunting Limit (W5)</h2>${shuntingLimitDistance} meters from the end of the station`,
-            tooltipHitzone: {radius: 10},
+        markers.push({...signalMarker({signalType: 'shuntingLimit', position, direction}),
+            tooltip: `<h2>${signalTypes.shuntingLimit}</h2>${shuntingLimitDistance} meters from the end of the station`,
         });
         addSignal(entries, placeSignal({...placement, forward: !placement.forward}, railTracks, entries.map(entry => entry.position)));
     }
