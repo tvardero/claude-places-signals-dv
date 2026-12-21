@@ -7,8 +7,8 @@ import * as Utils from './utillib.js';
 import {Color} from './colorlib.js';
 import * as Config from './../config.js';
 import * as StationMap from './stationmap.js';
+import * as Options from './options.js';
 import * as SignalCircuits from './signalcircuits.js';
-import * as SignalPlacement from './signalplacement.js';
 
 export let railTracks = [];
 /** Name of the loaded track data file */
@@ -398,15 +398,15 @@ export function addSignalPreview(){
     }
 }
 
-/** Sets the minimal or the maximal block length, in meters (see StationMap.setBlockLengths), the map is loaded again by the caller
+/** Sets the minimal or the maximal block length, in meters (see Options.setBlockLengths), the map is loaded again by the caller
  * @param {'min'|'max'} which
  * @returns {boolean|null} Whether anything changed, null for a value that is not a whole number of 1 or more */
 export function setBlockLength(which, meters){
     if(!Number.isInteger(meters) || meters < 1) return null;
-    const min = which == 'min' ? meters : StationMap.minBlockLength;
-    const max = which == 'max' ? meters : StationMap.maxBlockLength;
-    if(min == StationMap.minBlockLength && max == StationMap.maxBlockLength) return false;
-    StationMap.setBlockLengths(min, max);
+    const min = which == 'min' ? meters : Options.minBlockLength;
+    const max = which == 'max' ? meters : Options.maxBlockLength;
+    if(min == Options.minBlockLength && max == Options.maxBlockLength) return false;
+    Options.setBlockLengths(min, max);
     return true;
 }
 
@@ -414,46 +414,42 @@ export function setBlockLength(which, meters){
  * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
 export function setShuntingLimitLength(meters){
     if(!Number.isInteger(meters) || meters < 1) return null;
-    if(meters == StationMap.shuntingLimitDistance) return false;
-    StationMap.setShuntingLimitDistance(meters);
+    if(meters == Options.shuntingLimitDistance) return false;
+    Options.setShuntingLimitDistance(meters);
     return true;
 }
 
-/** Turns a signal placement rule on or off (see SignalPlacement.rules), the map is loaded again by the caller */
-export function setPlacementRule(rule, enabled){
-    const changed = SignalPlacement.rules[rule] != enabled;
-    SignalPlacement.rules[rule] = enabled;
-    return changed;
-}
+/** Debug: how far the signal logic is worked out, 'stations' (station map), 'circuits' (and the circuits) or 'signals' (and the placed signals) */
+export let evaluationDepth = 'signals';
 
-/** Debug: turns one group evaluation of the signal logic on or off, the map is loaded again by the caller */
-export function setSignalGroupEnabled(group, enabled){
-    const changed = StationMap.enabledGroups[group] != enabled;
-    StationMap.enabledGroups[group] = enabled;
-    return changed;
+/** Debug: sets how far the signal logic is worked out, the map is loaded again by the caller. Returns false when it did not change */
+export function setEvaluationDepth(depth){
+    if(!['stations', 'circuits', 'signals'].includes(depth) || depth == evaluationDepth) return false;
+    evaluationDepth = depth;
+    return true;
 }
 
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 10;
+const compiledVersion = 40;
 const compiledStorageKey = 'dvmap_compiled';
-let compiled = null; // {key, tracks, stationMap, circuits, markers, zones}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
+let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
 /** What the compiled data depends on: the tracks (their number and total length), the settings of the logic and the version */
 function compiledKey(){
     const length = railTracks.reduce((sum, railTrack) => sum + railTrack.curves.reduce((inner, curve) => inner + curve.length, 0), 0);
     return JSON.stringify({
         version: compiledVersion, tracks: railTracks.length, length: Math.round(length),
-        groups: StationMap.enabledGroups, rules: SignalPlacement.rules,
-        blocks: [StationMap.minBlockLength, StationMap.maxBlockLength], shuntingLimit: StationMap.shuntingLimitDistance,
+        depth: evaluationDepth,
+        blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance,
     });
 }
 
 const trackId = railTrack => `${railTrack.name}#${railTrack.number}`;
 
 /** The result of the logic as plain data (tracks by id), to store */
-function serializeCompiled(key, stationMap, circuits, markers, zones){
+function serializeCompiled(key, stationMap, circuits, markers){
     const ids = tracks => tracks.map(trackId);
     return {
         key,
@@ -466,7 +462,6 @@ function serializeCompiled(key, stationMap, circuits, markers, zones){
         },
         circuits: [...circuits].map(([railTrack, pieces]) => [trackId(railTrack), pieces]),
         markers,
-        zones: zones.map(zone => ({...zone, railTrack: trackId(zone.railTrack)})),
     };
 }
 
@@ -489,17 +484,16 @@ function deserializeCompiled(data){
         shuntingLimitSigns: stored.shuntingLimitSigns.map(sign => ({...sign, railTrack: track(sign.railTrack)})),
     };
     const circuits = new Map(data.circuits.map(([id, pieces]) => [track(id), pieces]));
-    const zones = data.zones.map(zone => ({...zone, railTrack: track(zone.railTrack)}));
-    return missing ? null : {key: data.key, tracks: railTracks, stationMap, circuits, markers: data.markers, zones};
+    return missing ? null : {key: data.key, tracks: railTracks, stationMap, circuits, markers: data.markers};
 }
 
 /**
- * The compiled signal data: the station map, the circuits, the markers of the placed signals and the no ABS zones.
+ * The compiled signal data: the station map, the circuits, the markers of the placed signs.
  * From the local storage when it holds data of the same tracks, settings and version, otherwise worked out and stored.
  */
 export function compileSignals(){
     // No tracks loaded yet (a color mode asked for at start-up): nothing to compile, and nothing to store
-    if(!railTracks.length) return {key: null, tracks: railTracks, stationMap: {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], stationNames: new Map(), shuntingLimitSigns: []}, circuits: new Map(), markers: [], zones: []};
+    if(!railTracks.length) return {key: null, tracks: railTracks, stationMap: {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], stationNames: new Map(), shuntingLimitSigns: []}, circuits: new Map(), markers: []};
     const key = compiledKey();
     // The compiled data refers to track objects: only the ones of the tracks that are loaded now are right (the map may have been loaded again)
     if(compiled?.key == key && compiled.tracks == railTracks) return compiled;
@@ -513,11 +507,12 @@ export function compileSignals(){
         // Nothing or unreadable data in the storage: compile
     }
     const stationMap = StationMap.evaluate(railTracks);
-    const circuits = SignalCircuits.evaluate(railTracks, stationMap);
-    const markers = SignalPlacement.shuntingLimitMarkers(stationMap, railTracks, circuits);
-    compiled = {key, tracks: railTracks, stationMap, circuits, markers, zones: SignalPlacement.noAbsZones};
+    // The later stages are left out (empty) when the debug depth stops before them
+    const circuits = evaluationDepth == 'stations' ? new Map() : SignalCircuits.evaluate(railTracks, stationMap);
+    const markers = []; // no signal placement logic yet (js/signalplacement.js)
+    compiled = {key, tracks: railTracks, stationMap, circuits, markers};
     try{
-        localStorage.setItem(compiledStorageKey, JSON.stringify(serializeCompiled(key, stationMap, circuits, markers, SignalPlacement.noAbsZones)));
+        localStorage.setItem(compiledStorageKey, JSON.stringify(serializeCompiled(key, stationMap, circuits, markers)));
     }catch(error){
         console.warn('Compiled signal data could not be stored', error);
     }
@@ -534,6 +529,9 @@ export function clearCompiledSignals(){
     }
 }
 
+/** The debug layer of a circuit piece, by its kind (see SignalCircuits.evaluate), anything else is in the others */
+const circuitAreaLayers = {plain: 'circuitAreaPlain', crossing: 'circuitAreaCrossings', branch: 'circuitAreaBranches'};
+
 export function generateTrackSignage(){
     const compiledData = compileSignals();
     stationMap = compiledData.stationMap;
@@ -547,24 +545,11 @@ export function generateTrackSignage(){
             const points = [...left, ...right.reverse()];
             const xs = points.map(point => point.x), zs = points.map(point => point.z);
             markers.push({
-                type: 'circuitArea', points, color: randomPieceColor(piece.circuit), ignoreCulling: true, minZoom: 0.3,
+                type: 'circuitArea', layer: circuitAreaLayers[piece.kind] ?? 'circuitAreaOthers', points, color: randomPieceColor(piece.circuit), ignoreCulling: true, minZoom: 0.3,
                 bounds: {minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs)},
                 position: points[0],
             });
         }
-    }
-    // Debug: the stretches where no ABS signal is placed, in orange
-    for(const zone of compiledData.zones){
-        if(zone.to - zone.from < 0.5) continue;
-        const {left, right} = SignalCircuits.pieceArea(zone.railTrack, zone.from, zone.to);
-        if(left.length < 2) continue;
-        const points = [...left, ...right.reverse()];
-        const xs = points.map(point => point.x), zs = points.map(point => point.z);
-        markers.push({
-            type: 'circuitArea', layer: 'noAbsZones', color: '#ff8800', stroke: '#ff8800', points, ignoreCulling: true, minZoom: 0.3,
-            bounds: {minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs)},
-            position: points[0],
-        });
     }
     let yardMarkers = {};
     for(const railTrack of railTracks){
@@ -784,6 +769,7 @@ export function testTooltip(cursorX, cursorY){
     if(finalTooltip != '') return finalTooltip;
 
     let bestDistance = Infinity;
+    let bestTrack = null, bestAlong = 0; // the track of the nearest curve, and meters from its start to the nearest point
     let test = {};
     let boundsPadding = 40/view.scale;
     for(const railTrack of railTracks){
@@ -795,14 +781,67 @@ export function testTooltip(cursorX, cursorY){
                         bestDistance = test.distance;
                         finalTooltip = curve.tooltip;
                         testPoint = test.point;
+                        bestTrack = railTrack;
+                        bestAlong = railTrack.curves.slice(0, railTrack.curves.indexOf(curve)).reduce((sum, other) => sum + other.length, 0) + test.t*curve.length;
                     }
                 }
             }
         }
     }
 
-    return bestDistance <= Math.min(Math.max(0.9, 12/view.scale), 120) ? finalTooltip : '';
+    if(bestDistance > Math.min(Math.max(0.9, 12/view.scale), 120)) return '';
+    // In the circuit color mode the tooltip is the circuit's own, not the rail's
+    if(trackColorMode == 'Signal circuits random' && bestTrack) return circuitTooltip(bestTrack, bestAlong);
+    return finalTooltip;
 }
+
+/** What a circuit piece is, by its kind (see SignalCircuits.evaluate) */
+const circuitKindNames = {plain: 'Plain track', crossing: 'Crossing, with what it grew', branch: 'Switch, with what it grew'};
+
+const trackLabel = railTrack => `"${railTrack.name}"${railTrack.number > 0 ? ' #' + railTrack.number : ''}`;
+
+/** The label of a track from its id (name#number, see SignalCircuits.evaluate) */
+const trackIdLabel = id => {
+    const at = id.lastIndexOf('#');
+    return `"${id.slice(0, at)}" #${id.slice(at + 1)}`; // always with the number, a name alone can be any of the tracks of that name
+};
+
+const meters = (from, to) => `${from.toFixed(1)} to ${to.toFixed(1)} m`;
+
+/**
+ * The tooltip of the circuit at `along` meters from the start of a track: its number, kind, length, the piece under the cursor, and the
+ * overlaps of that piece (see SignalCircuits.evaluate, `overlaps`): for each, the track of this circuit and its piece, and the track and
+ * piece it overlaps, with that circuit.
+ * A track in no circuit (a turntable) says so.
+ */
+function circuitTooltip(railTrack, along){
+    const circuits = compileSignals().circuits;
+    const pieces = circuits.get(railTrack) ?? [];
+    const piece = pieces.find(item => along >= item.from && along <= item.to)
+        ?? pieces.reduce((best, item) => !best || Math.abs((item.from + item.to)/2 - along) < Math.abs((best.from + best.to)/2 - along) ? item : best, null);
+    if(!piece) return `<h2>No circuit</h2>${trackLabel(railTrack)}${railTrack.isTurntable ? '\nTurntables are in no circuit' : ''}`;
+    let length = 0, count = 0;
+    const kinds = new Set();
+    for(const [, others] of circuits) for(const other of others){
+        if(other.circuit != piece.circuit) continue;
+        length += other.to - other.from;
+        count++;
+        kinds.add(circuitKindNames[other.kind] ?? 'Other');
+    }
+    // The overlaps of this piece: which track of this circuit, at what piece, overlaps which track of which circuit, at what piece
+    const overlaps = (piece.overlaps ?? []).map(overlap => [
+        `- ${trackIdLabel(`${railTrack.name}#${railTrack.number ?? 0}`)}, ${meters(piece.from, piece.to)}`,
+        `  overlaps ${trackIdLabel(overlap.track)}, ${meters(overlap.from, overlap.to)}`,
+        `  (circuit #${overlap.circuit}, ${circuitKindNames[overlap.kind]?.split(',')[0].toLowerCase() ?? 'other'})`,
+    ].join('\n'));
+    return [
+        `<h2>Signal circuit #${piece.circuit}</h2>Kind: ${[...kinds].join(', ')}`,
+        `Length: ${length.toFixed(1)} meters in ${count} piece${count == 1 ? '' : 's'}`,
+        `This piece: ${trackLabel(railTrack)}, ${meters(piece.from, piece.to)}`,
+        `Overlaps: ${overlaps.length ? '\n' + overlaps.join('\n') : 'none'}`,
+    ].join('\n');
+}
+
 
 /**
  * Paint a part of a curve a different color, without splitting the curve or changing its data.
@@ -831,7 +870,11 @@ function randomPieceColor(number){
     return '#' + channel(0) + channel(8) + channel(4);
 }
 
+/** The color mode in use, the tooltips of some modes are their own */
+let trackColorMode = null;
+
 export function setTrackColorMode(mode){
+    trackColorMode = mode;
     let modeFunction;
     const keyElement = document.getElementById('legendKeyColors');
     let gradientString = '';
@@ -934,12 +977,6 @@ export function setTrackColorMode(mode){
                 }
             };
             keyElement.innerHTML = 'Random per signal circuit: one per switch, one per plain track (split in parts of at most the maximum block length when longer), and a small one at each level crossing. Dark: turntables';
-            break;
-        case 'Signal blocks random':
-            modeFunction = curve => {
-                curve.color = '#444'; // No logic yet
-            };
-            keyElement.innerHTML = 'Random per signal block: not made yet';
             break;
         case 'Stations and posts':
             // Everything is evaluated first and stored in stationMap, the coloring below only reads it

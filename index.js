@@ -36,7 +36,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     tooltipSetup();
 });
 
-export async function LoadMap(shopData, trackData, poiData){
+/** The map load in progress (or the last one), the next load starts after it */
+let mapLoading = Promise.resolve();
+
+/**
+ * Loads the map. Loads never overlap: two at once (the settings ask for one at start-up, twice on a first visit) both clear the map
+ * before either adds its tracks, and the tracks are on the map twice.
+ */
+export function LoadMap(shopData, trackData, poiData){
+    const loading = mapLoading.then(() => loadMapNow(shopData, trackData, poiData));
+    mapLoading = loading.catch(() => {});
+    return loading;
+}
+
+async function loadMapNow(shopData, trackData, poiData){
     MapData.reset();
     
     await loadShopData(shopData);

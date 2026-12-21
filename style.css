@@ -309,6 +309,11 @@ a:hover{
 }
 
 #settingsPanel{
+    box-sizing: border-box;
+    /* max-height is set by legend.js (fitSettingsPanel): the room under the top edge of the panel */
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #62778a #1c1e2d;
     user-select: none;
     input:not([type=text]), label{
         cursor: pointer;

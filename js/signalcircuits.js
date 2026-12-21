@@ -1,5 +1,5 @@
 'use strict';
-import {minBlockLength, maxBlockLength} from './stationmap.js';
+import {minBlockLength, maxBlockLength} from './options.js';
 import * as Bezier from './bezierlib.js';
 import {deadEndTracks} from './stationmap.js';
 
@@ -22,6 +22,8 @@ const minStraightLength = 10;
 /** Meters from the middle of a track to the edge of the area a train takes, and how far a circuit grows at the most to keep clear */
 export const trainHalfWidth = 2;
 const growReach = 100;
+/** Meters added to a growth that was needed to get clear, so the end of the circuit is not exactly at the edge of the clearance */
+const clearanceMargin = 1;
 
 /**
  * Signal circuits.
@@ -31,8 +33,19 @@ const growReach = 100;
  *    as 0.1 at the least), and it is one circuit. The tracks are cut there. Crossings that still overlap on a track are merged into one circuit.
  * 3. Clearance: a circuit takes an area 2 m on each side of its track (4 m wide). Switch circuits and crossing circuits grow over the plain tracks next to
  *    them (along chains of plain tracks that join end to end) until the edge across the track where they end (4 m wide) is 2 m or more from
- *    every other track at about the same height (3 m), up to 100 m. When two circuits grow towards each other and run out of room before
- *    both are clear, they stop at the middle point of the gap. At a 90 degree crossing that is 2 m on each side, 7.5 m at 30 degrees.
+ *    every other track at about the same height (3 m), up to 100 m. Each growth that was needed gets 1 m more, as a margin.
+ *    Crossings grow first, then switches from the ends of their branches (a switch does not grow from its entry, the stem, the throat). When
+ *    two circuits meet before both are clear:
+ *    a) crossing and crossing, or crossing and switch branch: they stop at the middle point of the gap. At a 90 degree crossing that is 2 m
+ *       on each side, 7.5 m at 30 degrees,
+ *    b) switch branch and switch branch: they stop at the middle point of the gap,
+ *    c) switch branch going into the stem (the throat) of another switch, which does not grow: nothing is met, so the branch grows its full
+ *       need (to get clear, and the margin), not cut short.
+ * Pieces that a switch or a crossing grew by rule 3 also have `overlaps` [{track, circuit, from, to, kind}]: the pieces of other circuits
+ *    that the area of the piece overlaps (middle lines closer than twice trainHalfWidth, near the same height): the track (id name#number), the
+ *    circuit, and the piece (meters from the start of the track, and its kind). The branches of a switch are its grown pieces on plain track.
+ * Every piece has a `kind` (for the debug drawing): 'branch' (a switch, with what it grew over plain track), 'crossing' (a crossing, with what
+ *    it grew), 'plain' (a circuit of plain track).
  * 4. Every plain track is a circuit (what the circuits of rules 1 to 3 leave of it is).
  * 5. Shunting limits cut circuits: a circuit on a plain track is cut where a shunting limit ends (not on spurs and dead end tracks;
  *    a limit that ends on a switch is cut where the switch circuit starts anyway; a limit inside what rule 3 grew is not cut).
@@ -45,7 +58,7 @@ const growReach = 100;
  * 8. A circuit on a plain track (a straight circuit) shorter than 10 m is merged with a circuit next to it, the shorter one of its neighbours
  *    (a switch circuit too), the shortest straight circuit first. The merged circuit adds the lengths; if it is a plain track circuit still
  *    and under 10 m, it goes on. Neighbours are circuits that follow each other on a track, or that have a track end at the same point.
- * 9. Align the ends on parallel tracks. Tracks run parallel where they are less than 10 m apart and within 15 degrees of each other's way.
+ * 9. (Switched off, the call in evaluate is commented out.) Align the ends on parallel tracks. Tracks run parallel where they are less than 10 m apart and within 15 degrees of each other's way.
  *    An end that is the start of a switch circuit on a plain track, or a cut between two parts of a split circuit (a free cut, but never
  *    the cut of a shunting limit), may move at most 25 m (5 m when a yard track is involved) towards an end on the parallel track:
  *    a) a free cut and a switch circuit end move towards each other (the cut along its track, the switch circuit grows over the plain track
@@ -117,7 +130,9 @@ export function pieceArea(railTrack, from, to, step = 2){
  * Rule 3: how far the circuits of switches and crossings grow over the plain tracks next to them to keep clear of the other circuits.
  * A circuit takes an area 2 m on each side of its track (4 m wide). The edge where a circuit ends must be 2 m or more from
  * every other track (at about the same height), or a train standing at the end would foul it. Growing is done along chains of plain tracks
- * (plain tracks that join end to end). Two circuits that grow towards each other and run out of room stop at the middle of the gap.
+ * (plain tracks that join end to end). Crossings grow first, then switches from the ends of their branches, not from their stem (the throat).
+ * Two circuits that grow towards each other and run out of room stop at the middle of the gap. A switch branch that grows towards the stem of
+ * another switch (which does not grow) has nothing to meet: it grows its full need (what it needs to get clear, and the margin), not cut short.
  * @returns {Map} railTrack -> [{from, to, circuit}] the grown parts, and `stats` {capped, midpoint, grown}
  */
 function growForClearance(tracks, plainTracks, key, crossingParts, junctionAt){
@@ -129,18 +144,21 @@ function growForClearance(tracks, plainTracks, key, crossingParts, junctionAt){
     const cellKey = (x, z) => Math.floor(x/cell) + '|' + Math.floor(z/cell);
     for(const railTrack of tracks){
         let previous = null;
+        let before = 0; // meters of the track before the curve
         for(const curve of railTrack.curves){
             const count = Math.max(1, Math.ceil(curve.length));
             for(let i=0; i<=count; i++){
                 const p = Bezier.evaluatePoint(curve.start, curve.h1, curve.h2, curve.end, i/count);
                 if(previous && i){
-                    const segment = {railTrack, ax: previous.x, az: previous.z, bx: p.x, bz: p.z, y: (previous.y + p.y)/2};
+                    // `s`: meters from the start of the track to the middle of the segment
+                    const segment = {railTrack, ax: previous.x, az: previous.z, bx: p.x, bz: p.z, y: (previous.y + p.y)/2, s: before + (i - 0.5)/count*curve.length};
                     const k1 = cellKey(segment.ax, segment.az), k2 = cellKey(segment.bx, segment.bz);
                     (grid.get(k1) ?? grid.set(k1, []).get(k1)).push(segment);
                     if(k2 != k1) (grid.get(k2) ?? grid.set(k2, []).get(k2)).push(segment);
                 }
                 previous = p;
             }
+            before += curve.length;
         }
     }
     const touching = new Map();
@@ -218,13 +236,44 @@ function growForClearance(tracks, plainTracks, key, crossingParts, junctionAt){
         }
         return false;
     };
+    /**
+     * The places where the area of the chain (2 m on each side) from `from` to `to` meters overlaps the area of another track: tracks whose
+     * middle line is closer than twice trainHalfWidth, near the same height. Tracks that continue the chain at its ends are not counted near those ends.
+     * @returns {Array<{railTrack, s}>} The other track and meters from its start, once for every segment of it (about 1 m) that is that close
+     */
+    const areaOverlaps = (chain, from, to) => {
+        const found = [];
+        const seen = new Set();
+        for(let at=from; at<=to + 1e-6; at+=1){
+            const point = pointOn(chain, Math.min(at, to));
+            const ignored = new Set(chain.tracks);
+            if(at < 6) (touching.get(chain.startKey) ?? []).forEach(railTrack => ignored.add(railTrack));
+            if(at > chain.total - 6) (touching.get(chain.endKey) ?? []).forEach(railTrack => ignored.add(railTrack));
+            const cx = Math.floor(point.x/cell), cz = Math.floor(point.z/cell);
+            for(let i=cx-1; i<=cx+1; i++) for(let j=cz-1; j<=cz+1; j++) for(const segment of grid.get(i + '|' + j) ?? []){
+                if(ignored.has(segment.railTrack) || Math.abs(segment.y - point.y) > crossingHeight) continue;
+                const sx = segment.bx - segment.ax, sz = segment.bz - segment.az;
+                const along = Math.max(0, Math.min(1, ((point.x - segment.ax)*sx + (point.z - segment.az)*sz)/(sx*sx + sz*sz || 1)));
+                if(Math.hypot(point.x - (segment.ax + sx*along), point.z - (segment.az + sz*along)) >= 2*trainHalfWidth - 1e-6) continue;
+                if(!seen.has(segment)){
+                    seen.add(segment);
+                    found.push({railTrack: segment.railTrack, s: segment.s});
+                }
+            }
+        }
+        return found;
+    };
     /** Meters the circuit must grow from `from` in `direction` inside [low, high] to be clear; Infinity when it never is within the reach */
     const need = (chain, from, direction, low, high) => {
         const at = resolveCollision(from, direction, at => collides(chain, at), {min: low, max: high});
-        return at == null ? Infinity : Math.abs(at - from);
+        if(at == null) return Infinity;
+        const grown = Math.abs(at - from);
+        return grown > 0 ? grown + clearanceMargin : 0; // a circuit that is clear already does not grow
     };
 
     const growth = new Map();
+    /** Grown part of a circuit from `from` to `to` on the chain. The tracks that its area overlaps (see areaOverlaps) are kept on it as
+     * `overlaps` [{track, s}] (the track, and meters from its start), the pieces they are in are found by evaluate once the circuits are final */
     const addGrowth = (chain, from, to, circuit) => {
         if(to - from < 0.01) return;
         stats.grown++;
@@ -232,7 +281,8 @@ function growForClearance(tracks, plainTracks, key, crossingParts, junctionAt){
             const low = Math.max(from, segment.offset), high = Math.min(to, segment.offset + segment.length);
             if(high - low < 0.01) continue;
             const part = segment.forward ? {from: low - segment.offset, to: high - segment.offset} : {from: segment.offset + segment.length - high, to: segment.offset + segment.length - low};
-            (growth.get(segment.railTrack) ?? growth.set(segment.railTrack, []).get(segment.railTrack)).push({...part, circuit});
+            const overlaps = areaOverlaps(chain, low, high).map(hit => ({track: hit.railTrack, s: hit.s}));
+            (growth.get(segment.railTrack) ?? growth.set(segment.railTrack, []).get(segment.railTrack)).push({...part, circuit, ...(overlaps.length ? {overlaps} : {})});
         }
     };
     for(const chain of chains){
@@ -353,6 +403,7 @@ export function evaluate(railTracks, stationMap = null){
     let number = 0;
     const lengths = new Map(); // circuit -> length by rule 6
     const straight = new Set(); // circuits on plain tracks
+    const stemOf = new Map(); // switch circuit -> the point of its entry (the throat), where it does not grow
 
     // 1. Switches: junction tracks that share a stem are one circuit, a junction track alone is one too
     const touching = new Map();
@@ -368,14 +419,15 @@ export function evaluate(railTracks, stationMap = null){
         if(switchTracks.length < 2) continue;
         for(const railTrack of switchTracks){
             inSwitch.add(railTrack);
-            add(railTrack, {from: 0, to: trackLength(railTrack), circuit: number});
+            add(railTrack, {from: 0, to: trackLength(railTrack), circuit: number, kind: 'branch'});
         }
         lengths.set(number, Math.min(...switchTracks.map(trackLength)));
+        stemOf.set(number, stem);
         number++;
     }
     for(const railTrack of tracks) if(railTrack.isJunction && !inSwitch.has(railTrack)){
         lengths.set(number, trackLength(railTrack));
-        add(railTrack, {from: 0, to: trackLength(railTrack), circuit: number++});
+        add(railTrack, {from: 0, to: trackLength(railTrack), circuit: number++, kind: 'branch'});
     }
 
     // 2. Crossings, between plain tracks
@@ -409,7 +461,7 @@ export function evaluate(railTracks, stationMap = null){
     for(const [railTrack, parts] of crossingParts){
         for(const part of parts){
             part.circuit = findCrossing(part.circuit);
-            add(railTrack, {...part});
+            add(railTrack, {...part, kind: 'crossing'});
             crossingLengths.set(part.circuit, Math.min(crossingLengths.get(part.circuit) ?? Infinity, part.to - part.from));
         }
     }
@@ -419,11 +471,11 @@ export function evaluate(railTracks, stationMap = null){
     // of the other circuits. The growth is kept apart from the crossing parts (those decide the crossing circuit length)
     const junctionAt = new Map(); // point -> the circuit of the switch that ends there
     for(const [railTrack, pieces] of result) if(railTrack.isJunction){
-        for(const point of [key(railTrack.curves[0].start), key(railTrack.curves[railTrack.curves.length-1].end)]) if(!junctionAt.has(point)) junctionAt.set(point, pieces[0].circuit);
+        for(const point of [key(railTrack.curves[0].start), key(railTrack.curves[railTrack.curves.length-1].end)]) if(!junctionAt.has(point) && stemOf.get(pieces[0].circuit) != point) junctionAt.set(point, pieces[0].circuit);
     }
     const growth = growForClearance(tracks, plainTracks, key, crossingParts, junctionAt);
     evaluate.lastGrowth = growth.stats;
-    for(const [railTrack, parts] of growth) for(const part of parts) add(railTrack, {...part});
+    for(const [railTrack, parts] of growth) for(const part of parts) add(railTrack, {...part, kind: crossingLengths.has(part.circuit) ? 'crossing' : 'branch'}); // what grew is the kind of the circuit it grew from
 
     // 5. Shunting limits: a circuit is cut where a shunting limit ends, on a plain track (not a spur or dead end, a sign that would stand
     // on a junction is before it, where the circuit ends anyway). The block length does not matter here.
@@ -465,7 +517,7 @@ export function evaluate(railTracks, stationMap = null){
             if(length < 0.01) continue;
             const count = Math.max(1, Math.min(Math.ceil(length/maxBlockLength), Math.floor(length/minBlockLength)));
             for(let k=0; k<count; k++, number++){
-                add(railTrack, {from: begin + k*length/count, to: begin + (k+1)*length/count, circuit: number});
+                add(railTrack, {from: begin + k*length/count, to: begin + (k+1)*length/count, circuit: number, kind: 'plain'});
                 lengths.set(number, length/count);
                 straight.add(number);
             }
@@ -473,7 +525,23 @@ export function evaluate(railTracks, stationMap = null){
     }
     for(const pieces of result.values()) pieces.sort((x, y) => x.from - y.from);
     mergeShortStraights(result, lengths, straight, key);
-    alignEnds(result, tracks, straight, key, stationMap, limitCuts);
+    // The overlaps were found with the growth, as a track and a place on it. Now that the circuits are final, each one gets the circuit that has
+    // the place, as the piece of it: {track: id of the track, circuit, from, to, kind} (meters of the track). Pieces of its own circuit are left
+    // out, and so are places in no circuit.
+    const trackIdOf = railTrack => `${railTrack.name}#${railTrack.number ?? 0}`;
+    for(const pieces of result.values()) for(const piece of pieces){
+        if(!piece.overlaps) continue;
+        const found = [];
+        for(const {track, s} of piece.overlaps){
+            const other = (result.get(track) ?? []).find(item => s >= item.from - 0.01 && s <= item.to + 0.01);
+            if(!other || other.circuit == piece.circuit) continue;
+            if(!found.some(item => item.track == trackIdOf(track) && item.from == other.from)) found.push({track: trackIdOf(track), circuit: other.circuit, from: other.from, to: other.to, kind: other.kind});
+        }
+        if(found.length) piece.overlaps = found;
+        else delete piece.overlaps;
+    }
+    // Rule 9 (parallel alignment) is switched off for now
+    // alignEnds(result, tracks, straight, key, stationMap, limitCuts);
     return result;
 }
 

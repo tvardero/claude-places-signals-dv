@@ -171,6 +171,7 @@ export function getBounds(p1, h1, h2, p2){
  * @param {Vector} h2 
  * @param {Vector} p2 
  * @param {*} testPoint 
+ * @returns {{point, distance, t}} `t` is how far into the bezier (0 to 1) the closest point is
  */
 export function getNearestPoint2D(p1, h1, h2, p2, testPoint, iterationCount = 200){
     // TODO: replace this with a more accurate version
@@ -178,6 +179,7 @@ export function getNearestPoint2D(p1, h1, h2, p2, testPoint, iterationCount = 20
     let bezEval;
     let evalDist;
     let closestPoint = {x:0, y:0};
+    let closestT = 0;
     for(let i=0; i<=iterationCount; i++){
         bezEval = evaluatePoint(p1, h1, h2, p2, i/iterationCount);
         evalDist = Math.pow(testPoint.x-bezEval.x, 2) + Math.pow(testPoint.y-bezEval.z, 2);
@@ -185,9 +187,10 @@ export function getNearestPoint2D(p1, h1, h2, p2, testPoint, iterationCount = 20
             minDistance = evalDist;
             closestPoint.x = bezEval.x;
             closestPoint.y = bezEval.y;
+            closestT = i/iterationCount;
         }
     }
-    return {point:closestPoint, distance:Math.sqrt(minDistance)};
+    return {point:closestPoint, distance:Math.sqrt(minDistance), t:closestT};
 }
 /** Find how far into the bezier (`t`) a distance along it is.
  * @param {Vector} p1 - Start

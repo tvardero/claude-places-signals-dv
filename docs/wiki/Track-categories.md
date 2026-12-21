@@ -2,7 +2,7 @@
 
 The code wins where this page and the code differ. Distances are in meters. "Block length" means the minimal and maximal block lengths from the [[Settings]].
 
-Each track is in at most one category. They are claimed in this order: abandoned, service, yards, extra yard, station tracks, spurs, posts. A "switch" is the junction tracks that share a stem (the through and the diverging track). It is taken whole or not at all. Each group can be turned off for debugging (`enabledGroups`). Groups after it are then evaluated as if it did not exist.
+Each track is in at most one category. They are claimed in this order: abandoned, service, yards, extra yard, station tracks, spurs, posts. A "switch" is the junction tracks that share a stem (the through and the diverging track). It is taken whole or not at all.
 
 ## Abandoned tracks
 
@@ -21,7 +21,7 @@ Each track is in at most one category. They are claimed in this order: abandoned
 
 ## Extra yard tracks
 
-Yard tracks named "A". They grow like service tracks.
+Yard tracks named "A". They grow like service tracks, then shrink like yards (yard rule 6): a grown plain track at a loose end of the category (an end that touches no other extra yard track) is not extra yard, and neither are the plain tracks after it, up to the first switch or the first track named "A". The switch and its branches stay.
 
 ## Yards
 
@@ -73,6 +73,5 @@ Posts are mainline junction areas outside stations, where a full block does not 
 2. They grow in all directions over roads shorter than the minimal block length and the junctions between them. A road of a full block or longer is not part of a post.
 3. Only unused mainline track counts. Nothing that a station category or a spur has.
 4. A track with both ends on the same post is part of that post.
-5. Sidings: when both exits of a post switch lead over a plain road of one block or more but less than two blocks to a switch of the same post, both roads are post. The posts at both ends become one post.
-6. Ungrow: a post end that touches no other post track is a loose end. From it, the plain tracks up to the first switch are not post. The switch and its branches stay.
+5. Ungrow: a post end that touches no other post track is a loose end. From it, the plain tracks up to the first switch are not post. The switch and its branches stay.
 

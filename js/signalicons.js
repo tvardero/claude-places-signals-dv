@@ -20,11 +20,19 @@ export const signalTypes = {
     departureRepeater: 'Departure repeater signal',
     wrongSideLeft: 'Wrong side signal (placed on the left)',
     wrongSideRight: 'Wrong side signal (placed on the right)',
+    w11a: 'Sign W11a',
 };
 
-/** States an icon can show, for the types that have more than one: repeaters show their number */
+/** The variants of entry and exit signals, by the speed bars they have under the head (green first, then yellow) */
+const barVariants = ['green and yellow bars', 'green bar', 'yellow bar', 'no bars'];
+
+/** States an icon can show, for the types that have more than one: repeaters show their number, entry and exit signals their speed bars
+ * (a signal without a state has both bars) */
 export const signalStates = {
     repeater: ['I', 'II', 'III'],
+    entry: barVariants,
+    exit: barVariants,
+    w11a: ['3 stripes', '2 stripes', '1 stripe'],
 };
 
 const colors = {
@@ -127,20 +135,33 @@ function w18(ctx, top){
     ctx.fill();
 }
 
+/** The speed bars (green first, then yellow) of entry and exit signals, they tell the speed the next block allows
+ * @param {number} top Bottom edge of the head, the bars hang under it
+ * @param {string} [variant] One of `barVariants`, both bars when not given */
+function speedBars(ctx, top, variant = barVariants[0]){
+    let y = top + 1.5;
+    for(const [bar, color] of [['green', colors.g], ['yellow', colors.y]]){
+        if(variant != barVariants[0] && !variant.startsWith(bar)) continue;
+        ctx.fillStyle = color;
+        ctx.fillRect(-2.5, y, 5, 2);
+        y += 2.5;
+    }
+}
+
 const painters = {
-    // Five lamps, the speed bars (yellow, green) under the head tell the speed the next block allows
-    entry(ctx){
+    // Five lamps on a pole, the speed bars (green, yellow) under the head tell the speed the next block allows
+    entry(ctx, state){
         label(ctx, 'ENTRY', -13);
         const bottom = head(ctx, 'gyryw', -10);
-        ctx.fillStyle = colors.y;
-        ctx.fillRect(-2.5, bottom + 1.5, 5, 2);
-        ctx.fillStyle = colors.g;
-        ctx.fillRect(-2.5, bottom + 4, 5, 2);
+        mast(ctx, bottom, 16);
+        speedBars(ctx, bottom, state);
     },
-    exit(ctx){
+    // The same as the entry signal
+    exit(ctx, state){
         label(ctx, 'EXIT', -13);
         const bottom = head(ctx, 'gyryw', -10);
         mast(ctx, bottom, 16);
+        speedBars(ctx, bottom, state);
     },
     // Repeats the signal ahead, the number tells which repeater of the (up to three) it is
     repeater(ctx, state){
@@ -214,6 +235,30 @@ const painters = {
         ctx.strokeStyle = colors.body;
         ctx.stroke();
         mast(ctx, 1, 9);
+    },
+    // A tall white board on a short pole with diagonal black stripes, the number of them (3 to 1) is in the state (3 when it has none)
+    w11a(ctx, state){
+        const stripes = Number.parseInt(state) || 3;
+        ctx.beginPath();
+        ctx.roundRect(-3.5, -13, 7, 23, 1);
+        ctx.fillStyle = colors.w;
+        ctx.fill();
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = colors.body;
+        ctx.stroke();
+        ctx.save();
+        ctx.clip(); // the board is still the current path
+        ctx.lineCap = 'butt';
+        ctx.lineWidth = 2.4;
+        for(let i=0; i<stripes; i++){
+            const middle = -1.5 + (i - (stripes-1)/2)*6;
+            ctx.beginPath();
+            ctx.moveTo(-4, middle + 3.5);
+            ctx.lineTo(4, middle - 3.5);
+            ctx.stroke();
+        }
+        ctx.restore();
+        mast(ctx, 10, 16);
     },
     wrongSideLeft(ctx){
         wrongSide(ctx, -1);

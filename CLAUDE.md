@@ -17,12 +17,14 @@ Unofficial community map for Derail Valley: a static web app that draws the trac
 
 - `index.html`, `style.css`: page and styles.
 - `index.js`: canvas drawing, marker rendering and the main loop.
-- `legend.js`: the settings panel and legend. Settings are defined there, with `saveState` for the ones kept in local storage.
+- `legend.js`: draws the settings panel and the legend, and saves the settings.
+- `js/settings.js`: the setting entries (options of the panel). Settings are defined there, with `saveState` for the ones kept in local storage.
 - `config.js`: constants, colors, sprite bounds and routing numbers.
 - `js/mapdata.js`: loads the map data, holds the layers and the view, and keeps the compiled signal data in local storage.
+- `js/options.js`: the options of the signal logic (block lengths, shunting limit length), set from the settings through `js/mapdata.js`.
 - `js/stationmap.js`: sorts tracks into categories (yards, spurs, posts, ...) and finds shunting limits.
 - `js/signalcircuits.js`: cuts tracks into signal circuits.
-- `js/signalplacement.js`: places signs and signals on the circuits.
+- `js/signalplacement.js`: empty on purpose, the logic is to be written again (places signs and signals on the circuits).
 - `js/signalicons.js`: signal icons, drawn with canvas paths.
 - `js/signalblocks.js`: empty on purpose, the logic is to be written again.
 - `js/pathfinder.js`, `js/directions.js`: routing and the directions panel.
@@ -33,10 +35,9 @@ Unofficial community map for Derail Valley: a static web app that draws the trac
 
 Station map, then circuits, then placement. Each stage only reads the output of the one before it and never changes the tracks.
 
-- Block lengths and the shunting limit length are `export let` values in `stationmap.js`, set through their setter functions. Other modules see the new values, but the logic must then be evaluated again.
-- Placement rules live in `rules` in `signalplacement.js`, and are set through `MapData.setPlacementRule`.
+- Block lengths and the shunting limit length are `export let` values in `js/options.js`, set through their setter functions. Other modules see the new values, but the logic must then be evaluated again.
 - Signal results are cached in local storage. **When you change the signal logic, bump the version constant in `js/mapdata.js`**, or old stored results will be used.
-- Debug layers (circuit areas, no ABS zones) and the logic group switches (`enabledGroups`) exist to check the logic on the map. Use them when changing it.
+- The debug layers (circuit areas) and the evaluation depth radio boxes exist to check the logic on the map. Use them when changing it.
 
 ## Code style
 

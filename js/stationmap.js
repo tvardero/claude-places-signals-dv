@@ -1,6 +1,7 @@
 'use strict';
 
 import * as Bezier from './bezierlib.js';
+import {shuntingLimitDistance, minBlockLength, maxBlockLength} from './options.js';
 
 /**
  * Signal logic evaluation.
@@ -27,27 +28,13 @@ const maxGrowLength = 600;
  */
 
 /**
- * Debug switches, one per group evaluation. A group that is off is skipped and stays empty,
- * the groups after it are evaluated as if it did not exist.
- */
-export const enabledGroups = {
-    abandoned: true,
-    yards: true,
-    service: true,
-    extraYard: true,
-    spurs: true,
-    stationTracks: true,
-    posts: true,
-};
-
-/**
  * Evaluate the whole network.
  * Collections, each track is in at most one of them (abandoned first, then service, yards, extra yard tracks, station tracks, spurs, posts):
  * - yards: the yards of the stations
  * - abandonedTracks: tracks of the abandoned yards
  * - spurTracks: dead end tracks outside of stations (not in any category above) and the switches between two spurs, nothing else touches them: no posts
  * - serviceTracks: turntables and their connections, parking (usage P*) and D usage yard tracks, M and T* yard tracks, and what grows from them (see growCategory)
- * - extraYardTracks: A yard tracks, and what grows from them like service does (see growCategory)
+ * - extraYardTracks: A yard tracks, and what grows from them like service does, shrunk back to the first junction like yards (see growCategory)
  * - stationTracks: every other track inside station limits ([#] and [Y]), and every junction with a leg on them
  * - postTracks: mainline track around junctions outside of stations, where a full block does not fit
  * @param {Array} railTracks
@@ -55,7 +42,7 @@ export const enabledGroups = {
  */
 export function evaluate(railTracks){
     // Abandoned tracks come first, nothing else evaluated below can take them
-    const abandonedTracks = enabledGroups.abandoned ? evaluateAbandonedTracks(railTracks) : [];
+    const abandonedTracks = evaluateAbandonedTracks(railTracks);
     const abandoned = new Set(abandonedTracks);
     const taken = new Set(abandoned);
 
@@ -64,14 +51,14 @@ export function evaluate(railTracks){
     for(let railTrack of detectTurntableConnections(railTracks)){
         if(!taken.has(railTrack) && !isExtraYardTrack(railTrack)) serviceSeeds.push(railTrack);
     }
-    const serviceTracks = enabledGroups.service ? growCategory(railTracks, serviceSeeds, taken) : [];
+    const serviceTracks = growCategory(railTracks, serviceSeeds, taken);
     serviceTracks.forEach(railTrack => taken.add(railTrack));
 
-    const {trackGroups, unclaimed: yardEdges} = enabledGroups.yards ? evaluateYardGroups(railTracks, taken) : {trackGroups: new Map(), unclaimed: new Map()};
+    const {trackGroups, unclaimed: yardEdges} = evaluateYardGroups(railTracks, taken);
     trackGroups.forEach((group, railTrack) => taken.add(railTrack));
 
     const extraYardSeeds = railTracks.filter(railTrack => isExtraYardTrack(railTrack) && !taken.has(railTrack));
-    const extraYardTracks = enabledGroups.extraYard ? growCategory(railTracks, extraYardSeeds, taken) : [];
+    const extraYardTracks = growCategory(railTracks, extraYardSeeds, taken, true);
 
     extraYardTracks.forEach(railTrack => taken.add(railTrack));
 
@@ -81,13 +68,12 @@ export function evaluate(railTracks){
     let stationNames, stationTracks, spurTracks;
     let shuntingLimitSigns = [];
     for(let round=0; round<maxLimitRounds; round++){
-        stationNames = enabledGroups.stationTracks ? evaluateStationTracks(railTracks, trackGroups, taken, abandoned, yardEdges, roadSeeds) : new Map();
+        stationNames = evaluateStationTracks(railTracks, trackGroups, taken, abandoned, yardEdges, roadSeeds);
         stationTracks = [...stationNames.keys()];
         // Spurs: dead end tracks that nothing above has taken (not station tracks either), and the junctions between them.
         // Nothing grows into them and they have no posts.
         const claimed = new Set([...taken, ...stationTracks]);
-        spurTracks = enabledGroups.spurs ? growSpurs(railTracks, deadEndTracks(railTracks).filter(railTrack => !claimed.has(railTrack)), claimed) : [];
-        if(!enabledGroups.stationTracks) break;
+        spurTracks = growSpurs(railTracks, deadEndTracks(railTracks).filter(railTrack => !claimed.has(railTrack)), claimed);
         // Abandoned tracks are not station tracks: tracks next to them are not next to a station
         const everyStationTrack = new Set([...taken].filter(railTrack => !abandoned.has(railTrack)).concat(stationTracks));
         const nameOf = stationNameResolver(railTracks, trackGroups, stationNames, everyStationTrack);
@@ -99,7 +85,7 @@ export function evaluate(railTracks){
         newRoads.forEach(road => roadSeeds.set(road.railTrack, road.station));
     }
 
-    const posts = enabledGroups.posts ? evaluatePosts(railTracks, new Set([...taken, ...stationTracks, ...spurTracks])) : {postTracks: []};
+    const posts = evaluatePosts(railTracks, new Set([...taken, ...stationTracks, ...spurTracks]));
 
     return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimitSigns, ...posts};
 }
@@ -224,9 +210,13 @@ const trackLength = railTrack => railTrack.curves.reduce((sum, curve) => sum + c
  *    maxGrowLength meters, a longer one is not added at all. Tracks in `taken`, turntables and named yard tracks are never added.
  * 2. A switch becomes part of the category when both of its exits (the far ends of the through and diverging tracks) touch it.
  * 1 and 2 repeat until 2 adds nothing.
+ * 3. With `shrink` (extra yards, like yard rule 6): a track of the category that is not a seed and has an end that touches no other
+ *    track of the category is a loose end. From it, the plain tracks that are not seeds, up to the first switch or seed, leave the
+ *    category again. The switch and its branches stay.
+ * @param {boolean} [shrink] Whether rule 3 is done
  * @returns {Array} The seed tracks and everything grown from them
  */
-function growCategory(railTracks, seeds, taken){
+function growCategory(railTracks, seeds, taken, shrink = false){
     const service = new Set(seeds);
     const touching = {};
     const trackKeys = new Map();
@@ -279,6 +269,29 @@ function growCategory(railTracks, seeds, taken){
                 changed = true;
             }
         }
+    }
+    if(shrink){
+        const seedSet = new Set(seeds);
+        const removable = railTrack => service.has(railTrack) && !railTrack.isJunction && !seedSet.has(railTrack);
+        const unclaim = new Set();
+        for(let start of service){
+            if(!removable(start)) continue;
+            for(let key of trackKeys.get(start)){
+                if(touching[key].some(other => other != start && service.has(other))) continue;
+                // start has a loose end at key: walk to its other end, over single tracks that can be left out
+                let current = start;
+                let next = otherEnd(start, key);
+                unclaim.add(current);
+                while(true){
+                    const others = touching[next].filter(other => other != current && service.has(other));
+                    if(others.length != 1 || !removable(others[0]) || unclaim.has(others[0])) break;
+                    current = others[0];
+                    unclaim.add(current);
+                    next = otherEnd(current, next);
+                }
+            }
+        }
+        unclaim.forEach(railTrack => service.delete(railTrack));
     }
     return [...service];
 }
@@ -444,19 +457,8 @@ function evaluateStationTracks(railTracks, trackGroups, taken, abandoned = new S
     return stationOf;
 }
 
-/** Meters from the end of a station where the shunting limit is placed */
-export let shuntingLimitDistance = 300;
-
-/** Sets the length of the shunting limit (from the settings), the logic has to be evaluated again */
-export function setShuntingLimitDistance(meters){
-    shuntingLimitDistance = meters;
-}
-
 /** Meters of plain track after the end of a limit where the limits of the same station are looked for */
 const shuntingLimitSearchDistance = 600;
-
-/** Meters from the middle of the track to where signals and signs stand */
-export const shuntingLimitSignOffset = 2.25;
 
 /**
  * Shunting limits.
@@ -476,7 +478,7 @@ export const shuntingLimitSignOffset = 2.25;
  * @returns {{limits: Map, signs: Array, roadsBetween: Array, limitEnds: Array, stationConnections: Array}} limits: curve -> [{from, to}], meters from the start of the curve.
  * roadsBetween: [{railTrack, station}] the plain tracks between the limits of one station.
  * stationConnections: [{stations: [A, B], tracks}] tracks reached by the limits of two different stations.
- * signs: the end of each limit, [{position, direction, railTrack, fromStart, distance}], direction being a unit vector (x, z) pointing away from the station.
+ * signs: the end of each limit, [{position, direction, railTrack, fromStart, distance}], position being on the middle of the track, direction being a unit vector (x, z) pointing away from the station.
  */
 function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTracks = []){
     const touching = {};
@@ -620,9 +622,9 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
                         if(!signKeys.has(signKey)){
                             signKeys.add(signKey);
                             const direction = {x: (forward ? 1 : -1) * velocity.x / speed, z: (forward ? 1 : -1) * velocity.z / speed};
-                            // Signs stand on the right side of the track, as seen walking away from the station
+                            // The position is on the track, the side a sign stands on is for the placement to choose
                             signs.push({
-                                position: {x: position.x + direction.z * shuntingLimitSignOffset, y: position.y, z: position.z - direction.x * shuntingLimitSignOffset},
+                                position: {x: position.x, y: position.y, z: position.z},
                                 direction,
                                 // The track it stands on, and how far along it from the station end of it (the start when `fromStart`)
                                 railTrack, fromStart: forward,
@@ -728,29 +730,13 @@ function stationNameResolver(railTracks, trackGroups, stationNames, everyStation
 }
 
 /**
- * Meters of track the shortest block needs (the default, set from the settings). A road shorter than this has no room for a block.
- * The sidings of the double track maps are 602 m and longer, apart from three short ones (262, 388 and 452 m), so with 600 m every regular siding fits.
- */
-export let minBlockLength = 800;
-/** Meters of track the longest block has */
-export let maxBlockLength = 2000;
-
-/** Sets the block lengths (from the settings), the modules that import them see the new values. The logic has to be evaluated again. */
-export function setBlockLengths(min, max){
-    minBlockLength = min;
-    maxBlockLength = max;
-}
-
-/**
  * Posts.
  * 1. Seeds are the junctions outside of stations: switches that no category has claimed.
  * 2. They grow in all directions, over the roads that could not fit one full block (shorter than
  *    minBlockLength) and the junctions between them. A road of a full block or longer is not part of a post.
  * 3. Only unused mainline track is used: nothing that a station category or a spur has.
  * 4. A track that is not a post, with both of its ends on the same post, is part of that post.
- * 5. Sidings: when both exits of a switch of a post lead over a plain road of at least minBlockLength and less than two minBlockLength
- *    to a switch of one and the same post, the two roads are post too, and the posts at both ends are one post.
- * 6. Ungrow: a post end that touches no other post track is a loose end. From a loose end, the plain tracks up to the first switch
+ * 5. Ungrow: a post end that touches no other post track is a loose end. From a loose end, the plain tracks up to the first switch
  *    are not post. The switch and its branches stay.
  * @param {Set} claimed Every track of the yards, service, extra yard, station tracks and spurs
  * @returns {{postTracks: Array}} Whole tracks
@@ -829,45 +815,7 @@ function evaluatePosts(railTracks, claimed){
             }
         }
     }
-    // 5. Sidings: both exits of a switch of a post lead over a road of one block or more, but less than two blocks, to a switch of
-    // the same post. The two roads join the posts: they are part of the post, which is now one
-    const otherEndOf = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
-    /** The plain road from a point away from its switch, up to the next junction: {tracks, length, end} or null when it is no road */
-    const roadFrom = (startKey, ownTracks) => {
-        const tracks = [];
-        let key = startKey;
-        let current = null;
-        while(true){
-            const next = touching[key].filter(other => other != current && !ownTracks.has(other));
-            if(next.length != 1 || next[0].isJunction || !unused(next[0]) || tracks.includes(next[0])) break;
-            tracks.push(next[0]);
-            current = next[0];
-            key = otherEndOf(current, key);
-        }
-        if(!tracks.length || !touching[key].some(other => other != current && other.isJunction && posts.has(other))) return null;
-        return {tracks, length: tracks.reduce((sum, railTrack) => sum + trackLength(railTrack), 0), end: key};
-    };
-    let joined = true;
-    while(joined){
-        joined = false;
-        for(let tracks of new Set(switchOf.values())){
-            if(!tracks.every(railTrack => posts.has(railTrack))) continue;
-            const stem = trackKeys.get(tracks[0]).find(key => tracks.every(railTrack => trackKeys.get(railTrack).includes(key)));
-            const own = new Set(tracks);
-            const roads = tracks.map(railTrack => roadFrom(otherEndOf(railTrack, stem), own));
-            if(roads.length != 2 || roads.some(road => road == null || road.tracks.every(railTrack => posts.has(railTrack)))) continue;
-            if(roads.some(road => road.length < minBlockLength || road.length >= 2*minBlockLength)) continue;
-            if(findRoot(roads[0].end) != findRoot(roads[1].end)) continue;
-            roads.forEach(road => road.tracks.forEach(railTrack => {
-                posts.add(railTrack);
-                const keys = trackKeys.get(railTrack);
-                parent[findRoot(keys[0])] = findRoot(keys[1]);
-            }));
-            parent[findRoot(stem)] = findRoot(roads[0].end);
-            joined = true;
-        }
-    }
-    // 6. Ungrow: from a loose end, a post end that touches no other post track, the plain tracks up to the first switch are not post.
+    // 5. Ungrow: from a loose end, a post end that touches no other post track, the plain tracks up to the first switch are not post.
     // The switch and its branches stay.
     const otherEnd = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
     const removable = railTrack => posts.has(railTrack) && !railTrack.isJunction;

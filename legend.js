@@ -3,533 +3,12 @@
 import * as Utils from './js/utillib.js';
 import * as Config from './config.js';
 import { Color } from './js/colorlib.js';
-import * as MapData from './js/mapdata.js';
-import * as Index from './index.js';
+import { createSettingEntries } from './js/settings.js';
 
 const settingsVersion = 1;
 
-/** Loads the map again after a signal group is turned on or off, several changes at once (settings applied together) make one load */
-let reloadTimer = null;
-function reloadSignalGroups(){
-    clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(async () => {
-        if(!MapData.railTracks.length) return; // not loaded yet, the first load uses the switches as they are
-        const layout = document.getElementById('dropdown_track_layout');
-        const files = {'Double Tracked Valley': 'trackdata_dv_dt.json', 'Double Tracked Valley (Hard)': 'trackdata_dv_dt_hard.json'};
-        await Index.LoadMap('shop_items.json', files[layout?.value] ?? 'trackdata_dv.json', 'poi_dv.json');
-        Index.redrawMap();
-        MapData.setTrackColorMode(document.getElementById('dropdown_trackColor').value);
-    }, 50);
-}
-
-/** Applies a block length from the settings and loads the map again when it changed, false (not accepted) for a value that is no whole number */
-function setBlockLengthSetting(which, meters){
-    const changed = MapData.setBlockLength(which, meters);
-    if(changed === null) return false;
-    if(changed) reloadSignalGroups();
-    return true;
-}
-
-/** Applies the shunting limit length from the settings, the map is loaded again when it changed */
-function setShuntingLimitSetting(meters){
-    const changed = MapData.setShuntingLimitLength(meters);
-    if(changed === null) return false;
-    if(changed) reloadSignalGroups();
-    return true;
-}
-
-let settingEntries = [
-    {
-        label: 'Reset All',
-        id: 'button_resetSettings',
-        func: () =>{
-            for(let entry of settingEntries){
-                resetSettingEntry(entry);
-            }
-        }
-    },
-    {
-        label: 'Color Mode',
-        id: 'dropdown_trackColor',
-        saveState: true,
-        options: [
-            'None',
-            'Grade',
-            'Altitude',
-            'Speed',
-            'Track Type',
-            'Track Random',
-            'Curve Random',
-            'Stations and posts',
-            'Signal circuits random',
-            'Signal blocks random',
-        ],
-        state: 'Grade',
-        func: state =>{
-            MapData.setTrackColorMode(state);
-            updateAllTabs();
-        }
-    },
-    {
-        label: 'Signage',
-        id: 'toggle_signage',
-        saveState: true,
-        state: true,
-        func: state =>{
-            MapData.layers.signage = state;
-            MapData.view.dirty = true;
-        },
-        children: [
-            {
-                label: 'Speed Signage',
-                id: 'toggle_speedSigns',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.speedSigns = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Grade Arrows',
-                id: 'toggle_gradeSigns',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.gradeArrows = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Yard Signage',
-                id: 'toggle_yardSigns',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.yardSigns = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Main Signals',
-                id: 'toggle_mainSignals',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.mainSignals = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'ABS Signals',
-                id: 'toggle_absSignals',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.absSignals = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Distant and Repeater Signals',
-                id: 'toggle_distantSignals',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.distantSignals = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Shunting Signals',
-                id: 'toggle_shuntingSignals',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.shuntingSignals = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Junctions',
-                id: 'toggle_junctions',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.junctions = state;
-                    MapData.view.dirty = true;
-                },
-            }
-        ],
-    },
-    {
-        label: 'Points of Interest',
-        id: 'toggle_poi',
-        saveState: true,
-        state: true,
-        func: state => {
-            MapData.layers.poi = state;
-            MapData.view.dirty = true;
-        },
-        children: [
-            {
-                label: 'Stations',
-                id: 'toggle_stations',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.stations = state;
-                    MapData.view.dirty = true;
-                }
-            },
-            {
-                label: 'Services',
-                id: 'toggle_services',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.services = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Landmarks',
-                id: 'toggle_landmarks',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.landmarks = state;
-                    MapData.view.dirty = true;
-                },
-            },
-            {
-                label: 'Demonstrator Spawns',
-                id: 'dropdown_demonstrators',
-                saveState: true,
-                options: [
-                    'None',
-                    'Hint',
-                    'Exact',
-                ],
-                state: 'None',
-                func: state =>{
-                    MapData.layers.demonstratorExact = state == 'Exact';
-                    MapData.layers.demonstratorHint = state == 'Hint';
-                    MapData.view.dirty = true;
-                },
-            }
-        ]
-    },
-    {
-        label: 'Grade Arrow Direction',
-        id: 'dropdown_gradeArrowDirection',
-        saveState: true,
-        options: [
-            'Uphill',
-            'Downhill',
-        ],
-        state: 'Uphill',
-        func: state =>{
-            MapData.layers.gradeDirection = state == 'Downhill' ? 'Down' : '';
-            MapData.view.dirty = true;
-        }
-    },
-    {
-        label: 'Terrain',
-        id: 'dropdown_terrain',
-        saveState: true,
-        options: [
-            'None',
-            'Simple',
-            'DVRT',
-        ],
-        state: 'None',
-        func: state =>{
-            console.log(state);
-            let mapTerrain = document.getElementById('mapTerrain');
-            if(state == 'None'){
-                MapData.layers.terrain = false;
-                MapData.view.dirty = true;
-            }else{
-                mapTerrain.onload = () => {
-                    MapData.layers.terrain = true;
-                    MapData.view.dirty = true;
-                }
-                if(state == 'Simple'){
-                    document.getElementById('mapTerrain').src = 'terrains/simple.jpg';
-                }else if(state == 'DVRT'){
-                    document.getElementById('mapTerrain').src = 'terrains/dvrt.jpg';
-                }
-            }
-        }
-    },
-    {
-        label: '<hr><div class="quiet">Signal placement rules</div>',
-        id: 'header_signalPlacementRules',
-    },
-    {
-        label: 'Allow placing signal on wrong side to increase visibility',
-        tooltip: 'When a signal can not be seen well from its usual side of the track, it may be placed on the other side',
-        id: 'toggle_placementRule_allowWrongSide',
-        saveState: true,
-        state: false,
-        func: state =>{
-            if(MapData.setPlacementRule('allowWrongSide', state)) reloadSignalGroups(); // not at start-up, nothing changed then
-        },
-    },
-    {
-        label: 'Shunting limit length (m)',
-        tooltip: 'Meters from the end of a station where its shunting limit (W5 sign) is. Whole meters',
-        id: 'integer_shuntingLimitLength',
-        saveState: true,
-        state: 300,
-        func: state => setShuntingLimitSetting(state),
-    },
-    {
-        label: 'Minimal block length (m)',
-        tooltip: 'Meters of track the shortest signal block needs: shorter roads are posts, shorter blocks are not signaled. Whole meters',
-        id: 'integer_minBlockLength',
-        saveState: true,
-        state: 800,
-        func: state => setBlockLengthSetting('min', state),
-    },
-    {
-        label: 'Maximal block length (m)',
-        tooltip: 'Meters of track the longest signal block has: longer plain tracks are split. Whole meters, not shorter than the minimal block length',
-        id: 'integer_maxBlockLength',
-        saveState: true,
-        state: 2000,
-        func: state => setBlockLengthSetting('max', state),
-    },
-    {
-        label: 'Distant signal minimum (m)',
-        tooltip: 'The least meters of mainline before an entry signal that a distant signal needs: when there is less, no distant signal is placed. Whole meters',
-        id: 'integer_distantMinimum',
-        saveState: true,
-        state: 200,
-        func: state =>{
-            if(!Number.isInteger(state) || state < 1) return false;
-            if(MapData.setPlacementRule('distantMinimum', state)) reloadSignalGroups();
-            return true;
-        },
-    },
-    {
-        label: 'Distant signal maximum (m)',
-        tooltip: 'The most meters before an entry signal where its distant signal stands: less when the mainline is shorter, none when an ABS signal is on the way. Whole meters',
-        id: 'integer_distantMaximum',
-        saveState: true,
-        state: 800,
-        func: state =>{
-            if(!Number.isInteger(state) || state < 1) return false;
-            if(MapData.setPlacementRule('distantMaximum', state)) reloadSignalGroups();
-            return true;
-        },
-    },
-    ...[
-        ['repeaterIncrement', 'Repeater signal increment (m)', 'Meters between the places where a repeater signal is looked for, back from the entry signal. Repeaters stand within three increments of the entry signal', 100, 1, null],
-        ['repeaterAngle', 'Repeater signal angle (deg)', 'A repeater signal is placed where the track turns more than this many degrees from the signal before it', 45, 1, 180],
-        ['repeaterMax', 'Maximum repeater signals', 'The most repeater signals (I, II, III) an entry signal gets, 0 to 3', 3, 0, 3],
-    ].map(([rule, label, tooltip, state, min, max]) => ({
-        label,
-        tooltip,
-        id: 'integer_' + rule,
-        saveState: true,
-        state,
-        min,
-        max,
-        func: value =>{
-            if(!Number.isInteger(value) || value < min || (max != null && value > max)) return false;
-            if(MapData.setPlacementRule(rule, value)) reloadSignalGroups();
-            return true;
-        },
-    })),
-    {
-        label: 'Recompile signals',
-        tooltip: 'The signal logic is worked out once and kept in the local storage. This works it out again, which also happens by itself when nothing is stored',
-        id: 'button_recompileSignals',
-        func: () =>{
-            MapData.clearCompiledSignals();
-            reloadSignalGroups();
-        },
-    },
-    {
-        label: '<hr><div class="quiet">Debug: signal logic groups</div>',
-        id: 'header_signalGroups',
-    },
-    {
-        label: 'Circuit areas',
-        tooltip: 'Debug: draws the area (4 m wide, curved with the track) that every circuit piece takes, to see where circuits end and touch',
-        id: 'toggle_circuitAreas',
-        state: false,
-        func: state =>{
-            MapData.layers.circuitAreas = state;
-            MapData.view.dirty = true;
-        },
-    },
-    {
-        label: 'No ABS zones',
-        tooltip: 'Debug: draws in orange the stretches where no ABS signal is placed, the track that entry signals were moved over',
-        id: 'toggle_noAbsZones',
-        state: false,
-        func: state =>{
-            MapData.layers.noAbsZones = state;
-            MapData.view.dirty = true;
-        },
-    },
-    ...[
-        ['abandoned', 'Abandoned'],
-        ['service', 'Service'],
-        ['yards', 'Yards'],
-        ['extraYard', 'Extra Yard'],
-        ['stationTracks', 'Station Tracks'],
-        ['spurs', 'Spurs'],
-        ['posts', 'Posts'],
-    ].map(([group, label]) => ({
-        label: `Evaluate ${label}`,
-        tooltip: 'Debug: when off, this group is not evaluated, and the groups after it work without it',
-        id: `toggle_signalGroup_${group}`,
-        state: true,
-        func: state =>{
-            if(MapData.setSignalGroupEnabled(group, state)) reloadSignalGroups(); // not at start-up, nothing changed then
-        },
-    })),
-    {
-        label: 'Track Layout',
-        id: 'dropdown_track_layout',
-        saveState: true,
-        options: [
-            'Vanilla',
-            'Double Tracked Valley',
-            'Double Tracked Valley (Hard)',
-        ],
-        state: 'Vanilla',
-        func: async state => {
-            switch(state){
-                case 'Double Tracked Valley':
-                    await Index.LoadMap('shop_items.json', 'trackdata_dv_dt.json', 'poi_dv.json');
-                    Index.redrawMap();
-                    break;
-                case 'Double Tracked Valley (Hard)':
-                    await Index.LoadMap('shop_items.json', 'trackdata_dv_dt_hard.json', 'poi_dv.json');
-                    Index.redrawMap();
-                    break;
-                default:
-                    await Index.LoadMap('shop_items.json', 'trackdata_dv.json', 'poi_dv.json');
-                    Index.redrawMap();
-                    break;
-            }
-            MapData.setTrackColorMode(document.getElementById('dropdown_trackColor').value);
-        }
-    },
-    {
-        label: '<hr><div class="quiet">Community Map Location Mod</div>',
-        id: 'header_cmlm',
-    },
-    {
-        label: 'Location Host',
-        id: 'field_locationHost',
-        state: 'localhost:9090',
-        placeholder: 'localhost:9090',
-        saveState: true,
-        button: 'Connect',
-        func: state =>{
-            if(state == '') state = 'localhost:9090';
-            document.getElementById('field_locationHost').value = state;
-            let button = document.getElementById('field_locationHost').nextSibling;
-            if(button.value.startsWith('Connect')){
-                MapData.connectPlayerLocation(state, button);
-            }else if(button.value.startsWith('Disconnect')){
-                button.value = 'Disconnect';
-                MapData.disconnectPlayerLocation();
-            }else if(!button.value.startsWith('Fetch')){
-                button.value = 'Connect';
-                MapData.disconnectPlayerLocation();
-            }else{
-                MapData.disconnectPlayerLocation();
-            }
-        }
-    },
-    {
-        label: 'Location Update Rate (seconds)',
-        id: 'dropdown_locationFrequency',
-        tooltip: 'Lower update intervals may cause poor performance',
-        saveState: true,
-        state: '0.2',
-        options: [
-            '0.05',
-            '0.1',
-            '0.2',
-            '0.25',
-            '0.5',
-            '1',
-            '2',
-            '5',
-            '10',
-            '30',
-        ],
-        func: state =>{
-            MapData.setLocationUpdateRate(Number(state) * 1000);
-        }
-    },
-    {
-        label: 'Dynamic Objects',
-        id: 'toggle_dynamic',
-        saveState: true,
-        state: true,
-        func: state => {
-            MapData.layers.dynamic = state;
-            MapData.view.dynDirty = true;
-        },
-        children: [
-            {
-                label: 'Player',
-                id: 'toggle_player',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.player = state;
-                    MapData.view.dynDirty = true;
-                },
-                children: [
-                    {
-                        label: 'Follow Player',
-                        tooltip: 'Keep View centered on player',
-                        id: 'toggle_gps',
-                        saveState: true,
-                        state: true,
-                        func: state =>{
-                            MapData.layers.gps = state;
-                            MapData.view.dynDirty = true;
-                        }
-                    }
-                ]
-            },
-            {
-                label: 'Train Cars',
-                id: 'toggle_cars',
-                saveState: true,
-                state: true,
-                func: state =>{
-                    MapData.layers.cars = state;
-                    MapData.view.dynDirty = true;
-                },
-                children:[
-                    {
-                        label: 'Non-Player Trains',
-                        tooltip: 'Other trains with active locomotives',
-                        id: 'toggle_otherCars',
-                        saveState: true,
-                        state: true,
-                        func: state =>{
-                            MapData.layers.otherCars = state;
-                            MapData.view.dynDirty = true;
-                        },
-                    }
-                ]
-            },
-        ]
-    },
-];
+/** The settings panel entries, from js/settings.js */
+const settingEntries = createSettingEntries({resetSettingEntry, updateAllTabs: () => updateAllTabs()});
 
 const legendKey = document.getElementById('legendKey');
 
@@ -601,6 +80,24 @@ function addSettingEntry(thisSetting, parent, indent=0){
                 thisSetting.inputElement.addEventListener('change', e =>{
                     thisSetting.func(e.target.value);
                     if(thisSetting.saveState) saveSetting(thisSetting.id, e.target.value);
+                });
+                thisSetting.func(thisSetting.state);
+            }
+            break;
+        case 'radio':
+            // One radio box per entry, the entries with the same radioGroup are the choices of one setting
+            thisSetting.inputElement = document.createElement('input');
+            thisSetting.inputElement.type = 'radio';
+            thisSetting.inputElement.name = thisSetting.radioGroup;
+            thisSetting.inputElement.checked = thisSetting.state;
+            if(thisSetting.func){
+                thisSetting.inputElement.addEventListener('change', e =>{
+                    // The browser unchecks the others without an event of their own: this one tells what is chosen now
+                    if(e.target.checked) for(const other of settingEntries){
+                        if(other.radioGroup == thisSetting.radioGroup) other.state = other == thisSetting;
+                    }
+                    thisSetting.func(e.target.checked);
+                    if(thisSetting.saveState) saveSetting(thisSetting.id, e.target.checked);
                 });
                 thisSetting.func(thisSetting.state);
             }
@@ -721,6 +218,9 @@ function resetSettingEntry(entry){
                 }
             }
             break;
+        case 'radio':
+            entry.inputElement.checked = entry.state;
+            break;
         case 'dropdown':
         case 'slider':
         case 'field':
@@ -729,6 +229,9 @@ function resetSettingEntry(entry){
             break;
     }
     switch(entry.settingType){
+        case 'radio':
+            if(entry.state && entry.func) entry.func(true);
+            break;
         case 'toggle':
         case 'dropdown':
         case 'slider':
@@ -815,11 +318,22 @@ async function initTabs(){
         //tabData.element.style.zIndex = tabData.visible ? 10 : '';
         tabData.element.style.transform = `translateX(${tabData.visible ? maxButtonWidth : -(tabData.content.clientWidth + 10)}px)`;
     };
+    /** The settings panel is as high as the room under its top edge (px, 10 is its margin and the room at the bottom), what does not fit scrolls */
+    const bottomRoom = 15;
+    const fitSettingsPanel = () => {
+        const panel = document.getElementById('settingsPanel');
+        if(!panel) return;
+        panel.style.maxHeight = '';
+        const room = window.innerHeight - panel.getBoundingClientRect().top - bottomRoom;
+        panel.style.maxHeight = `${Math.max(room, 100)}px`;
+    };
     updateAllTabs = () => {
+        fitSettingsPanel();
         for(let tab of tabs){
             updateTabPosition(tab);
         }
     };
+    window.addEventListener('resize', fitSettingsPanel);
     for(let tabButton of document.querySelectorAll('#tabContents .tabButton')){
         maxButtonWidth = Math.max(maxButtonWidth, tabButton.clientWidth);
     }
@@ -851,6 +365,7 @@ async function initTabs(){
             }
         });
     }
+    fitSettingsPanel();
     await new Promise(requestAnimationFrame);
     tabContents.classList.add('active');
 }
