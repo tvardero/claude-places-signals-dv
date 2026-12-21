@@ -497,7 +497,7 @@ export function redrawMap(){
                 break;
             case 'circuitArea': {
                 // Debug: the area every circuit piece takes, curved with the track
-                if(!(MapData.layers[marker.layer ?? 'circuitAreas'] && MapData.layers.signage) || MapData.view.scale < marker.minZoom) break;
+                if(!(MapData.layers['circuitAreas'] && MapData.layers.signage) || MapData.view.scale < marker.minZoom) break;
                 const bounds = marker.bounds;
                 const x0 = MapData.view.convertX(bounds.minX), x1 = MapData.view.convertX(bounds.maxX);
                 const y0 = MapData.view.convertY(bounds.maxZ), y1 = MapData.view.convertY(bounds.minZ);

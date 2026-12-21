@@ -9,6 +9,7 @@ import * as Config from './../config.js';
 import * as StationMap from './stationmap.js';
 import * as Options from './options.js';
 import * as SignalCircuits from './signalcircuits.js';
+import * as SignalPlacement from './signalplacement.js';
 
 export let railTracks = [];
 /** Name of the loaded track data file */
@@ -432,7 +433,7 @@ export function setEvaluationDepth(depth){
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 40;
+const compiledVersion = 41;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
@@ -509,7 +510,7 @@ export function compileSignals(){
     const stationMap = StationMap.evaluate(railTracks);
     // The later stages are left out (empty) when the debug depth stops before them
     const circuits = evaluationDepth == 'stations' ? new Map() : SignalCircuits.evaluate(railTracks, stationMap);
-    const markers = []; // no signal placement logic yet (js/signalplacement.js)
+    const markers = evaluationDepth == 'signals' ? SignalPlacement.evaluate(stationMap, circuits) : [];
     compiled = {key, tracks: railTracks, stationMap, circuits, markers};
     try{
         localStorage.setItem(compiledStorageKey, JSON.stringify(serializeCompiled(key, stationMap, circuits, markers)));
@@ -529,9 +530,6 @@ export function clearCompiledSignals(){
     }
 }
 
-/** The debug layer of a circuit piece, by its kind (see SignalCircuits.evaluate), anything else is in the others */
-const circuitAreaLayers = {plain: 'circuitAreaPlain', crossing: 'circuitAreaCrossings', branch: 'circuitAreaBranches'};
-
 export function generateTrackSignage(){
     const compiledData = compileSignals();
     stationMap = compiledData.stationMap;
@@ -545,7 +543,7 @@ export function generateTrackSignage(){
             const points = [...left, ...right.reverse()];
             const xs = points.map(point => point.x), zs = points.map(point => point.z);
             markers.push({
-                type: 'circuitArea', layer: circuitAreaLayers[piece.kind] ?? 'circuitAreaOthers', points, color: randomPieceColor(piece.circuit), ignoreCulling: true, minZoom: 0.3,
+                type: 'circuitArea', points, color: randomPieceColor(piece.circuit), ignoreCulling: true, minZoom: 0.3,
                 bounds: {minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs)},
                 position: points[0],
             });

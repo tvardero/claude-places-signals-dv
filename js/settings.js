@@ -323,21 +323,16 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
                 if(state && MapData.setEvaluationDepth(depth)) reloadSignalGroups(); // not at start-up, nothing changed then
             },
         })),
-        ...[
-            ['Plain', 'plain tracks', 'circuits of plain track'],
-            ['Crossings', 'crossings', 'crossing circuits, with what they grew over plain track'],
-            ['Branches', 'branches', 'switch circuits, with what they grew over plain track'],
-            ['Others', 'others', 'circuit pieces of no other kind'],
-        ].map(([layer, label, what]) => ({
-            label: `Circuit areas: ${label}`,
-            tooltip: `Debug: draws the area (4 m wide, curved with the track) that the ${what} take, to see where circuits end and touch`,
-            id: `toggle_circuitAreas${layer}`,
+        {
+            label: 'Circuit areas',
+            tooltip: 'Debug: draws the area (4 m wide, curved with the track) that every circuit piece takes, to see where circuits end and touch',
+            id: 'toggle_circuitAreas',
             state: false,
             func: state =>{
-                MapData.layers[`circuitArea${layer}`] = state;
+                MapData.layers.circuitAreas = state;
                 MapData.view.dirty = true;
             },
-        })),
+        },
         {
             label: 'Track Layout',
             id: 'dropdown_track_layout',

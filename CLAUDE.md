@@ -24,7 +24,7 @@ Unofficial community map for Derail Valley: a static web app that draws the trac
 - `js/options.js`: the options of the signal logic (block lengths, shunting limit length), set from the settings through `js/mapdata.js`.
 - `js/stationmap.js`: sorts tracks into categories (yards, spurs, posts, ...) and finds shunting limits.
 - `js/signalcircuits.js`: cuts tracks into signal circuits.
-- `js/signalplacement.js`: empty on purpose, the logic is to be written again (places signs and signals on the circuits).
+- `js/signalplacement.js`: places the W5 signs of the shunting limits, 2.1 m to the right of the track (the rest of the logic is to be written again).
 - `js/signalicons.js`: signal icons, drawn with canvas paths.
 - `js/signalblocks.js`: empty on purpose, the logic is to be written again.
 - `js/pathfinder.js`, `js/directions.js`: routing and the directions panel.
