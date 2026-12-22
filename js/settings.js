@@ -35,8 +35,64 @@ function setShuntingLimitSetting(meters){
     return true;
 }
 
+/** Applies the visibility range from the settings, the map is loaded again when it changed */
+function setVisibilityRangeSetting(meters){
+    const changed = MapData.setVisibilityRange(meters);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the visibility angle from the settings, the map is loaded again when it changed */
+function setVisibilityAngleSetting(degrees){
+    const changed = MapData.setVisibilityAngle(degrees);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the repeater signal distance from the settings, the map is loaded again when it changed */
+function setRepeaterDistanceSetting(meters){
+    const changed = MapData.setRepeaterDistance(meters);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the repeater signal count from the settings, the map is loaded again when it changed */
+function setRepeaterCountSetting(count){
+    const changed = MapData.setRepeaterCount(count);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the storage track signal choice from the settings, the map is loaded again when it changed */
+function setExitSignalsOnStorageSetting(flag){
+    const changed = MapData.setExitSignalsOnStorage(flag);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the shunting block length from the settings, the map is loaded again when it changed */
+function setShuntingBlockLengthSetting(meters){
+    const changed = MapData.setShuntingBlockLength(meters);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
+/** Applies the train width from the settings, the map is loaded again when it changed */
+function setTrainWidthSetting(meters){
+    const changed = MapData.setTrainWidth(meters);
+    if(changed === null) return false;
+    if(changed) reloadSignalGroups();
+    return true;
+}
+
 /**
- * The setting entries, in the order of the panel. Their types are told by the start of their id (toggle, dropdown, slider, integer, field, button, radio, header).
+ * The setting entries, in the order of the panel. Their types are told by the start of their id (toggle, dropdown, slider, integer, decimal, field, button, radio, header).
  * @param {object} hooks Things that live in legend.js
  * @param {Function} hooks.resetSettingEntry Puts one entry back to its default
  * @param {Function} hooks.updateAllTabs Moves the tabs to where they belong
@@ -125,7 +181,7 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
                     },
                 },
                 {
-                    label: 'ABS Signals',
+                    label: 'ABS and Distant Signals',
                     id: 'toggle_absSignals',
                     saveState: true,
                     state: true,
@@ -135,12 +191,12 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
                     },
                 },
                 {
-                    label: 'Distant and Repeater Signals',
-                    id: 'toggle_distantSignals',
+                    label: 'Repeater Signals',
+                    id: 'toggle_repeaterSignals',
                     saveState: true,
                     state: true,
                     func: state =>{
-                        MapData.layers.distantSignals = state;
+                        MapData.layers.repeaterSignals = state;
                         MapData.view.dirty = true;
                     },
                 },
@@ -151,6 +207,16 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
                     state: true,
                     func: state =>{
                         MapData.layers.shuntingSignals = state;
+                        MapData.view.dirty = true;
+                    },
+                },
+                {
+                    label: 'Track End',
+                    id: 'toggle_trackEndSigns',
+                    saveState: true,
+                    state: true,
+                    func: state =>{
+                        MapData.layers.trackEndSigns = state;
                         MapData.view.dirty = true;
                     },
                 },
@@ -272,12 +338,38 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             id: 'header_signalPlacementRules',
         },
         {
+            label: 'Place exit signals on storage tracks',
+            tooltip: 'Decides which signal the storage and passenger car storage tracks of the yards get: checked, an exit signal, unchecked, a big shunting signal',
+            id: 'toggle_exitSignalsOnStorage',
+            saveState: true,
+            state: false,
+            func: state => setExitSignalsOnStorageSetting(state),
+        },
+        {
+            label: 'Train width (m)',
+            tooltip: 'Meters wide a train is. A signal circuit takes an area of this width around its track, and where it ends it must be half of it from every other track. From 1 to 10, one decimal',
+            id: 'decimal_trainWidth',
+            saveState: true,
+            min: 1,
+            max: 10,
+            state: 3.8,
+            func: state => setTrainWidthSetting(state),
+        },
+        {
             label: 'Shunting limit length (train length) (m)',
             tooltip: 'Meters from the end of a station where its shunting limit (W5 sign) is. Whole meters',
             id: 'integer_shuntingLimitLength',
             saveState: true,
             state: 300,
             func: state => setShuntingLimitSetting(state),
+        },
+        {
+            label: 'Shunting block length (locomotive length) (m)',
+            tooltip: 'Meters of track a shunting block has: the length of a locomotive. The default is the longest locomotive of the game (the S282 with its tender, about 22 m) rounded up to a multiple of 10. Whole meters',
+            id: 'integer_shuntingBlockLength',
+            saveState: true,
+            state: 30,
+            func: state => setShuntingBlockLengthSetting(state),
         },
         {
             label: 'Minimal block length (braking distance) (m)',
@@ -296,6 +388,38 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             func: state => setBlockLengthSetting('max', state),
         },
         {
+            label: 'Visibility range (m)',
+            tooltip: 'Meters from which a driver sees a signal. Whole meters',
+            id: 'integer_visibilityRange',
+            saveState: true,
+            state: 300,
+            func: state => setVisibilityRangeSetting(state),
+        },
+        {
+            label: 'Visibility angle (deg)',
+            tooltip: 'Degrees of the cone around the way the train goes in which a driver sees a signal. Whole degrees, 1 to 180',
+            id: 'integer_visibilityAngle',
+            saveState: true,
+            state: 15,
+            func: state => setVisibilityAngleSetting(state),
+        },
+        {
+            label: 'Repeater signal distance (m)',
+            tooltip: 'Meters from a signal to its repeater signal. Whole meters',
+            id: 'integer_repeaterDistance',
+            saveState: true,
+            state: 100,
+            func: state => setRepeaterDistanceSetting(state),
+        },
+        {
+            label: 'Repeater signal count',
+            tooltip: 'How many repeater signals a signal has. Whole number from 0 to 3',
+            id: 'integer_repeaterCount',
+            saveState: true,
+            state: 3,
+            func: state => setRepeaterCountSetting(state),
+        },
+        {
             label: 'Recompile signals',
             tooltip: 'The signal logic is worked out once and kept in the local storage. This works it out again, which also happens by itself when nothing is stored',
             id: 'button_recompileSignals',
@@ -310,7 +434,7 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
         },
         {
             label: 'Circuit areas',
-            tooltip: 'Debug: draws the area (4 m wide, curved with the track) that every circuit piece takes, to see where circuits end and touch',
+            tooltip: 'Debug: draws the area (as wide as a train, 3.8 m by default, curved with the track) that every circuit piece takes, to see where circuits end and touch',
             id: 'toggle_circuitAreas',
             state: false,
             func: state =>{

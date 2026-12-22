@@ -15,7 +15,7 @@ export let railTracks = [];
 /** Name of the loaded track data file */
 
 /** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, postTracks} */
-export let stationMap = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], shuntingLimitSigns: []};
+export let stationMap = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], shuntingLimitSigns: [], shuntingLimitRanges: new Map()};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -420,10 +420,73 @@ export function setShuntingLimitLength(meters){
     return true;
 }
 
+/** Sets how far a signal is seen, in meters (see Options.setVisibilityRange), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
+export function setVisibilityRange(meters){
+    if(!Number.isInteger(meters) || meters < 1) return null;
+    if(meters == Options.visibilityRange) return false;
+    Options.setVisibilityRange(meters);
+    return true;
+}
+
+/** Sets the angle a signal is seen in, in degrees (see Options.setVisibilityAngle), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not a whole number from 1 to 180 */
+export function setVisibilityAngle(degrees){
+    if(!Number.isInteger(degrees) || degrees < 1 || degrees > 180) return null;
+    if(degrees == Options.visibilityAngle) return false;
+    Options.setVisibilityAngle(degrees);
+    return true;
+}
+
+/** Sets the distance of a repeater signal from its signal, in meters (see Options.setRepeaterDistance), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
+export function setRepeaterDistance(meters){
+    if(!Number.isInteger(meters) || meters < 1) return null;
+    if(meters == Options.repeaterDistance) return false;
+    Options.setRepeaterDistance(meters);
+    return true;
+}
+
+/** Sets the number of repeater signals of a signal (see Options.setRepeaterCount), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not a whole number from 0 to 3 */
+export function setRepeaterCount(count){
+    if(!Number.isInteger(count) || count < 0 || count > 3) return null;
+    if(count == Options.repeaterCount) return false;
+    Options.setRepeaterCount(count);
+    return true;
+}
+
+/** Sets whether the storage tracks get exit signals instead of big shunting signals (see Options.setExitSignalsOnStorage), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not true or false */
+export function setExitSignalsOnStorage(flag){
+    if(typeof flag != 'boolean') return null;
+    if(flag == Options.exitSignalsOnStorage) return false;
+    Options.setExitSignalsOnStorage(flag);
+    return true;
+}
+
+/** Sets the length of a shunting block, in meters (see Options.setShuntingBlockLength), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
+export function setShuntingBlockLength(meters){
+    if(!Number.isInteger(meters) || meters < 1) return null;
+    if(meters == Options.shuntingBlockLength) return false;
+    Options.setShuntingBlockLength(meters);
+    return true;
+}
+
+/** Sets the width of a train, in meters (see Options.setTrainWidth), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not a number from 1 to 10 */
+export function setTrainWidth(meters){
+    if(!Number.isFinite(meters) || meters < 1 || meters > 10) return null;
+    if(meters == Options.trainWidth) return false;
+    Options.setTrainWidth(meters);
+    return true;
+}
+
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 48;
+const compiledVersion = 83;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
@@ -432,7 +495,8 @@ function compiledKey(){
     const length = railTracks.reduce((sum, railTrack) => sum + railTrack.curves.reduce((inner, curve) => inner + curve.length, 0), 0);
     return JSON.stringify({
         version: compiledVersion, tracks: railTracks.length, length: Math.round(length),
-        blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance,
+        blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance, shuntingBlock: Options.shuntingBlockLength, trainWidth: Options.trainWidth,
+        visibility: [Options.visibilityRange, Options.visibilityAngle], repeater: [Options.repeaterDistance, Options.repeaterCount], storageExit: Options.exitSignalsOnStorage,
     });
 }
 
@@ -449,6 +513,7 @@ function serializeCompiled(key, stationMap, circuits, markers){
             extraYardTracks: ids(stationMap.extraYardTracks), stationTracks: ids(stationMap.stationTracks), postTracks: ids(stationMap.postTracks),
             stationNames: [...stationMap.stationNames].map(([railTrack, name]) => [trackId(railTrack), name]),
             shuntingLimitSigns: stationMap.shuntingLimitSigns.map(sign => ({...sign, railTrack: trackId(sign.railTrack)})),
+            shuntingLimitRanges: [...stationMap.shuntingLimitRanges].map(([railTrack, ranges]) => [trackId(railTrack), ranges]),
         },
         circuits: [...circuits].map(([railTrack, pieces]) => [trackId(railTrack), pieces]),
         markers,
@@ -472,6 +537,7 @@ function deserializeCompiled(data){
         extraYardTracks: tracks(stored.extraYardTracks), stationTracks: tracks(stored.stationTracks), postTracks: tracks(stored.postTracks),
         stationNames: new Map(stored.stationNames.map(([id, name]) => [track(id), name])),
         shuntingLimitSigns: stored.shuntingLimitSigns.map(sign => ({...sign, railTrack: track(sign.railTrack)})),
+        shuntingLimitRanges: new Map(stored.shuntingLimitRanges.map(([id, ranges]) => [track(id), ranges])),
     };
     const circuits = new Map(data.circuits.map(([id, pieces]) => [track(id), pieces]));
     return missing ? null : {key: data.key, tracks: railTracks, stationMap, circuits, markers: data.markers};
@@ -495,7 +561,7 @@ function evaluateStationMapAndCircuits(railTracks){
  */
 export function compileSignals(){
     // No tracks loaded yet (a color mode asked for at start-up): nothing to compile, and nothing to store
-    if(!railTracks.length) return {key: null, tracks: railTracks, stationMap: {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], stationNames: new Map(), shuntingLimitSigns: []}, circuits: new Map(), markers: []};
+    if(!railTracks.length) return {key: null, tracks: railTracks, stationMap: {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], stationNames: new Map(), shuntingLimitSigns: [], shuntingLimitRanges: new Map()}, circuits: new Map(), markers: []};
     const key = compiledKey();
     // The compiled data refers to track objects: only the ones of the tracks that are loaded now are right (the map may have been loaded again)
     if(compiled?.key == key && compiled.tracks == railTracks) return compiled;
@@ -534,7 +600,7 @@ export function generateTrackSignage(){
     stationMap = compiledData.stationMap;
     const circuits = compiledData.circuits;
     markers.push(...compiledData.markers);
-    // Debug: the area (4 m wide, following the track) of every circuit piece, to see where the circuits end and touch
+    // Debug: the area (as wide as a train, following the track) of every circuit piece, to see where the circuits end and touch
     for(const [railTrack, pieces] of circuits){
         for(const piece of pieces){
             const {left, right} = SignalCircuits.pieceArea(railTrack, piece.from, piece.to);
@@ -829,10 +895,10 @@ function circuitTooltip(railTrack, along){
     const overlaps = (piece.overlaps ?? []).map(overlap => [
         `- ${trackIdLabel(`${railTrack.name}#${railTrack.number ?? 0}`)}, ${meters(piece.from, piece.to)}`,
         `  overlaps ${trackIdLabel(overlap.track)}, ${meters(overlap.from, overlap.to)}`,
-        `  (circuit #${overlap.circuit}, ${circuitKindNames[overlap.kind]?.split(',')[0].toLowerCase() ?? 'other'})`,
+        `  (circuit c${overlap.circuit}, ${circuitKindNames[overlap.kind]?.split(',')[0].toLowerCase() ?? 'other'})`,
     ].join('\n'));
     return [
-        `<h2>Signal circuit #${piece.circuit}</h2>Kind: ${[...kinds].join(', ')}`,
+        `<h2>Signal circuit c${piece.circuit}</h2>Kind: ${[...kinds].join(', ')}`,
         `Length: ${length.toFixed(1)} meters in ${count} piece${count == 1 ? '' : 's'}`,
         `This piece: ${trackLabel(railTrack)}, ${meters(piece.from, piece.to)}`,
         `Overlaps: ${overlaps.length ? '\n' + overlaps.join('\n') : 'none'}`,

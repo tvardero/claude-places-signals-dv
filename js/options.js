@@ -23,3 +23,61 @@ export function setBlockLengths(min, max){
     minBlockLength = min;
     maxBlockLength = max;
 }
+
+/** Meters from which a signal can be seen by the driver (set from the settings) */
+export let visibilityRange = 300;
+/** Degrees of the cone the driver sees a signal in, around the way the train goes (set from the settings) */
+export let visibilityAngle = 15;
+
+/** Sets how far a signal is seen, in meters (from the settings), the logic has to be evaluated again */
+export function setVisibilityRange(meters){
+    visibilityRange = meters;
+}
+
+/** Sets the angle a signal is seen in, in degrees (from the settings), the logic has to be evaluated again */
+export function setVisibilityAngle(degrees){
+    visibilityAngle = degrees;
+}
+
+/** Meters from a signal to its repeater signal (set from the settings) */
+export let repeaterDistance = 100;
+
+/** Sets the distance of a repeater signal from its signal, in meters (from the settings), the logic has to be evaluated again */
+export function setRepeaterDistance(meters){
+    repeaterDistance = meters;
+}
+
+/** How many repeater signals a signal has, from 0 to 3 (set from the settings) */
+export let repeaterCount = 3;
+
+/** Sets the number of repeater signals of a signal (from the settings), the logic has to be evaluated again */
+export function setRepeaterCount(count){
+    repeaterCount = count;
+}
+
+/** Whether the storage tracks (storage and passenger car storage) get exit signals, otherwise they get big shunting signals (set from the settings) */
+export let exitSignalsOnStorage = false;
+
+/** Sets whether the storage tracks get exit signals (from the settings), the logic has to be evaluated again */
+export function setExitSignalsOnStorage(flag){
+    exitSignalsOnStorage = flag;
+}
+
+/**
+ * Meters of track a shunting block has: the length of a locomotive (set from the settings). The default is the longest locomotive of the game, the
+ * S282 steam locomotive with its tender, about 22 m, rounded up to a multiple of 10 m.
+ */
+export let shuntingBlockLength = 30;
+
+/** Sets the length of a shunting block, in meters (from the settings), the logic has to be evaluated again */
+export function setShuntingBlockLength(meters){
+    shuntingBlockLength = meters;
+}
+
+/** Meters wide a train is (set from the settings): a circuit takes an area of this width around its track, and the edge where a circuit ends must be half of it from every other track */
+export let trainWidth = 3.8;
+
+/** Sets the width of a train, in meters (from the settings), the logic has to be evaluated again */
+export function setTrainWidth(meters){
+    trainWidth = meters;
+}

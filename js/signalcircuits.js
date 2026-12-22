@@ -1,5 +1,5 @@
 'use strict';
-import {minBlockLength, maxBlockLength} from './options.js';
+import {minBlockLength, maxBlockLength, trainWidth} from './options.js';
 import * as Bezier from './bezierlib.js';
 import {deadEndTracks} from './stationmap.js';
 
@@ -19,8 +19,9 @@ const parallelAngle = 15;
 const alignMinPiece = 5;
 /** Meters under which a circuit on a plain track is too short, and is merged with a nearby circuit */
 const minStraightLength = 10;
-/** Meters from the middle of a track to the edge of the area a train takes, and how far a circuit grows at the most to keep clear */
-export const trainHalfWidth = 2;
+/** Meters from the middle of a track to the edge of the area a train takes: half of the train width setting (see options.js) */
+const trainHalfWidth = () => trainWidth/2;
+/** How far a circuit grows at the most to keep clear, in meters */
 const growReach = 100;
 /** Meters added to a growth that was needed to get clear, so the end of the circuit is not exactly at the edge of the clearance */
 const clearanceMargin = 1;
@@ -31,8 +32,8 @@ const clearanceMargin = 1;
  * 2. Two plain tracks that cross without a switch, near the same height (3 m), make a crossing: a cross that goes 1.5 m / sin(angle)
  *    in each direction from the crossing point on both tracks (1.5 m at 90 degrees, longer the sharper the angle, the sine is taken
  *    as 0.1 at the least), and it is one circuit. The tracks are cut there. Crossings that still overlap on a track are merged into one circuit.
- * 3. Clearance: a circuit takes an area 2 m on each side of its track (4 m wide). Switch circuits and crossing circuits grow over the plain tracks next to
- *    them (along chains of plain tracks that join end to end) until the edge across the track where they end (4 m wide) is 2 m or more from
+ * 3. Clearance: a circuit takes an area half of the train width on each side of its track (1.9 m, 3.8 m wide, by default). Switch circuits and crossing circuits grow over the plain tracks next to
+ *    them (along chains of plain tracks that join end to end) until the edge across the track where they end (as wide as a train) is half the train width (1.9 m) or more from
  *    every other track at about the same height (3 m), up to 100 m. Each growth that was needed gets 1 m more, as a margin.
  *    Crossings grow first, then switches from the ends of their branches (a switch does not grow from its entry, the stem, the throat). When
  *    two circuits meet before both are clear:
@@ -42,7 +43,7 @@ const clearanceMargin = 1;
  *    c) switch branch going into the stem (the throat) of another switch, which does not grow: nothing is met, so the branch grows its full
  *       need (to get clear, and the margin), not cut short.
  * Pieces that a switch or a crossing grew by rule 3 also have `overlaps` [{track, circuit, from, to, kind}]: the pieces of other circuits
- *    that the area of the piece overlaps (middle lines closer than twice trainHalfWidth, near the same height): the track (id name#number), the
+ *    that the area of the piece overlaps (middle lines closer than the train width, near the same height): the track (id name#number), the
  *    circuit, and the piece (meters from the start of the track, and its kind). The branches of a switch are its grown pieces on plain track.
  * Every piece has a `kind` (for the debug drawing): 'branch' (a switch, with what it grew over plain track), 'crossing' (a crossing, with what
  *    it grew), 'plain' (a circuit of plain track).
@@ -101,7 +102,7 @@ export function resolveCollision(start, direction, collides, {min = -Infinity, m
 }
 
 /**
- * The area a circuit piece takes on a track: the track line from `from` to `to` (meters) with trainHalfWidth on each side, for drawing.
+ * The area a circuit piece takes on a track: the track line from `from` to `to` (meters) with half the train width on each side, for drawing.
  * @returns {{left: Array<{x, z}>, right: Array<{x, z}>}} Two polylines along the piece, the same number of points each
  */
 export function pieceArea(railTrack, from, to, step = 2){
@@ -112,8 +113,8 @@ export function pieceArea(railTrack, from, to, step = 2){
         const p = Bezier.evaluatePoint(curve.start, curve.h1, curve.h2, curve.end, t);
         const v = Bezier.evaluateVelocity(curve.start, curve.h1, curve.h2, curve.end, t);
         const speed = Math.hypot(v.x, v.z) || 1;
-        left.push({x: p.x - v.z/speed*trainHalfWidth, z: p.z + v.x/speed*trainHalfWidth});
-        right.push({x: p.x + v.z/speed*trainHalfWidth, z: p.z - v.x/speed*trainHalfWidth});
+        left.push({x: p.x - v.z/speed*trainHalfWidth(), z: p.z + v.x/speed*trainHalfWidth()});
+        right.push({x: p.x + v.z/speed*trainHalfWidth(), z: p.z - v.x/speed*trainHalfWidth()});
     };
     for(const curve of railTrack.curves){
         const low = Math.max(from, offset), high = Math.min(to, offset + curve.length);
@@ -128,7 +129,7 @@ export function pieceArea(railTrack, from, to, step = 2){
 
 /**
  * Rule 3: how far the circuits of switches and crossings grow over the plain tracks next to them to keep clear of the other circuits.
- * A circuit takes an area 2 m on each side of its track (4 m wide). The edge where a circuit ends must be 2 m or more from
+ * A circuit takes an area half of the train width on each side of its track (1.9 m, 3.8 m wide, by default). The edge where a circuit ends must be that far or more from
  * every other track (at about the same height), or a train standing at the end would foul it. Growing is done along chains of plain tracks
  * (plain tracks that join end to end). Crossings grow first, then switches from the ends of their branches, not from their stem (the throat).
  * Two circuits that grow towards each other and run out of room stop at the middle of the gap. A switch branch that grows towards the stem of
@@ -215,30 +216,30 @@ function growForClearance(tracks, plainTracks, key, crossingParts, junctionAt){
             return {x: p.x, y: p.y, z: p.z, dx: sign*v.x/speed, dz: sign*v.z/speed};
         }
     };
-    /** True when the edge of the area across the chain at `at` comes closer than trainHalfWidth to another track */
+    /** True when the edge of the area across the chain at `at` comes closer than half the train width to another track */
     const collides = (chain, at) => {
         const point = pointOn(chain, at);
         // The tracks that continue the chain at its ends are not in the way near those ends
         const ignored = new Set(chain.tracks);
         if(at < 6) (touching.get(chain.startKey) ?? []).forEach(railTrack => ignored.add(railTrack));
         if(at > chain.total - 6) (touching.get(chain.endKey) ?? []).forEach(railTrack => ignored.add(railTrack));
-        const across = Math.ceil(2*trainHalfWidth/0.5);
+        const across = Math.ceil(2*trainHalfWidth()/0.5);
         for(let n=0; n<=across; n++){
-            const offset = -trainHalfWidth + 2*trainHalfWidth*n/across; // from one edge of the area to the other, both included
+            const offset = -trainHalfWidth() + 2*trainHalfWidth()*n/across; // from one edge of the area to the other, both included
             const x = point.x - point.dz*offset, z = point.z + point.dx*offset;
             const cx = Math.floor(x/cell), cz = Math.floor(z/cell);
             for(let i=cx-1; i<=cx+1; i++) for(let j=cz-1; j<=cz+1; j++) for(const segment of grid.get(i + '|' + j) ?? []){
                 if(ignored.has(segment.railTrack) || Math.abs(segment.y - point.y) > crossingHeight) continue;
                 const sx = segment.bx - segment.ax, sz = segment.bz - segment.az;
                 const along = Math.max(0, Math.min(1, ((x - segment.ax)*sx + (z - segment.az)*sz)/(sx*sx + sz*sz || 1)));
-                if(Math.hypot(x - (segment.ax + sx*along), z - (segment.az + sz*along)) < trainHalfWidth - 1e-6) return true;
+                if(Math.hypot(x - (segment.ax + sx*along), z - (segment.az + sz*along)) < trainHalfWidth() - 1e-6) return true;
             }
         }
         return false;
     };
     /**
-     * The places where the area of the chain (2 m on each side) from `from` to `to` meters overlaps the area of another track: tracks whose
-     * middle line is closer than twice trainHalfWidth, near the same height. Tracks that continue the chain at its ends are not counted near those ends.
+     * The places where the area of the chain (half the train width on each side) from `from` to `to` meters overlaps the area of another track: tracks whose
+     * middle line is closer than the train width, near the same height. Tracks that continue the chain at its ends are not counted near those ends.
      * @returns {Array<{railTrack, s}>} The other track and meters from its start, once for every segment of it (about 1 m) that is that close
      */
     const areaOverlaps = (chain, from, to) => {
@@ -254,7 +255,7 @@ function growForClearance(tracks, plainTracks, key, crossingParts, junctionAt){
                 if(ignored.has(segment.railTrack) || Math.abs(segment.y - point.y) > crossingHeight) continue;
                 const sx = segment.bx - segment.ax, sz = segment.bz - segment.az;
                 const along = Math.max(0, Math.min(1, ((point.x - segment.ax)*sx + (point.z - segment.az)*sz)/(sx*sx + sz*sz || 1)));
-                if(Math.hypot(point.x - (segment.ax + sx*along), point.z - (segment.az + sz*along)) >= 2*trainHalfWidth - 1e-6) continue;
+                if(Math.hypot(point.x - (segment.ax + sx*along), point.z - (segment.az + sz*along)) >= 2*trainHalfWidth() - 1e-6) continue;
                 if(!seen.has(segment)){
                     seen.add(segment);
                     found.push({railTrack: segment.railTrack, s: segment.s});

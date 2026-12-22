@@ -15,24 +15,30 @@ export const signalTypes = {
     dwarfExit: 'Dwarf exit signal',
     abs: 'Automatic block signal',
     absS1a: 'Automatic block signal (with S1a)',
-    absLast: 'Automatic block signal (last, W18)',
-    absS1aLast: 'Automatic block signal (with S1a, last, W18)',
     departureRepeater: 'Departure repeater signal',
-    wrongSideLeft: 'Wrong side signal (placed on the left)',
-    wrongSideRight: 'Wrong side signal (placed on the right)',
-    w11a: 'Sign W11a',
+    wrongSide: 'Wrong side signal (W15)',
+    w11a: 'Signal forewarning (W11a)',
+    z1: 'Buffer stop (Z1)',
+    d1: 'Track closed (D1)',
 };
 
 /** The variants of entry and exit signals, by the speed bars they have under the head (green first, then yellow) */
 const barVariants = ['green and yellow bars', 'green bar', 'yellow bar', 'no bars'];
 
-/** States an icon can show, for the types that have more than one: repeaters show their number, entry and exit signals their speed bars
+/** The state of the last automatic block signal before a post or a station, it has the W18 board under it. The others have no state. */
+const lastState = 'Last (W18)';
+const absStates = [undefined, lastState];
+
+/** States an icon can show, for the types that have more than one: repeaters show their number, entry and exit signals their speed bars, wrong side signals the side of the track they stand on
  * (a signal without a state has both bars) */
 export const signalStates = {
     repeater: ['I', 'II', 'III'],
     entry: barVariants,
     exit: barVariants,
     w11a: ['3 stripes', '2 stripes', '1 stripe'],
+    wrongSide: ['Signal placed on the left', 'Signal placed on the right'],
+    abs: absStates,
+    absS1a: absStates,
 };
 
 const colors = {
@@ -189,24 +195,19 @@ const painters = {
         label(ctx, 'EXIT', -10);
         head(ctx, 'gyrwyy', -7, undefined, 2);
     },
-    abs(ctx){
+    // With the state 'Last (W18)' the W18 board is under it
+    abs(ctx, state){
         label(ctx, 'ABS', -13);
         const bottom = head(ctx, 'gry', -10);
         mast(ctx, bottom, 16);
+        if(state == lastState) w18(ctx, 5);
     },
     // The same with a fourth lamp, a red one at the bottom (S1a)
-    absS1a(ctx){
+    absS1a(ctx, state){
         label(ctx, 'ABS', -13);
         const bottom = head(ctx, 'gryr', -10);
         mast(ctx, bottom, 16);
-    },
-    absLast(ctx){
-        painters.abs(ctx);
-        w18(ctx, 5);
-    },
-    absS1aLast(ctx){
-        painters.absS1a(ctx);
-        w18(ctx, 7);
+        if(state == lastState) w18(ctx, 7);
     },
     // A hollow green circle on a backboard, on a pole
     departureRepeater(ctx){
@@ -260,11 +261,42 @@ const painters = {
         ctx.restore();
         mast(ctx, 10, 16);
     },
-    wrongSideLeft(ctx){
-        wrongSide(ctx, -1);
+    // Z1: a small black square board with a white circle in it and a fat black minus inside the circle, on a short pole
+    z1(ctx){
+        ctx.beginPath();
+        ctx.roundRect(-6, -8, 12, 12, 1);
+        ctx.fillStyle = colors.body;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = colors.outline;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -2, 4.4, 0, Math.PI*2);
+        ctx.fillStyle = colors.w;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-3, -2);
+        ctx.lineTo(3, -2);
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'butt';
+        ctx.strokeStyle = colors.body;
+        ctx.stroke();
+        mast(ctx, 4, 12);
     },
-    wrongSideRight(ctx){
-        wrongSide(ctx, 1);
+    // D1: a red horizontal bar with a thin white outline, on a short pole
+    d1(ctx){
+        ctx.beginPath();
+        ctx.roundRect(-6, -3, 12, 6, 0.8);
+        ctx.fillStyle = colors.r;
+        ctx.fill();
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = colors.outline;
+        ctx.stroke();
+        mast(ctx, 3, 12);
+    },
+    // W15, the triangle points to the side the signal is placed on, which is the state (the right one when it has none)
+    wrongSide(ctx, state){
+        wrongSide(ctx, state == 'Signal placed on the left' ? -1 : 1);
     },
 };
 

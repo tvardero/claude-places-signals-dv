@@ -36,6 +36,7 @@ const maxGrowLength = 600;
  * - serviceTracks: turntables and their connections, parking (usage P*) and D usage yard tracks, M and T* yard tracks, and what grows from them (see growCategory)
  * - extraYardTracks: A yard tracks, and what grows from them like service does, shrunk back to the first junction like yards (see growCategory)
  * - stationTracks: every other track inside station limits ([#] and [Y]), and every junction with a leg on them
+ * - shuntingLimitSigns: where every shunting limit ends. shuntingLimitRanges: track -> [{from, to}], the meters of the track inside a limit
  * - postTracks: empty here, posts need the circuits: they are found by evaluatePostTracks, after SignalCircuits.evaluate
  * @param {Array} railTracks
  * @returns {{yards: Yard[], abandonedTracks: Array, spurTracks: Array, serviceTracks: Array, extraYardTracks: Array, stationTracks: Array, stationNames: Map, postTracks: Array}}
@@ -67,6 +68,7 @@ export function evaluate(railTracks){
     const roadSeeds = new Map(); // road -> station
     let stationNames, stationTracks, spurTracks;
     let shuntingLimitSigns = [];
+    let shuntingLimitRanges = new Map();
     for(let round=0; round<maxLimitRounds; round++){
         stationNames = evaluateStationTracks(railTracks, trackGroups, taken, abandoned, yardEdges, roadSeeds);
         stationTracks = [...stationNames.keys()];
@@ -79,13 +81,14 @@ export function evaluate(railTracks){
         const nameOf = stationNameResolver(railTracks, trackGroups, stationNames, everyStationTrack);
         const probe = evaluateShuntingLimits(railTracks, everyStationTrack, nameOf, spurTracks);
         shuntingLimitSigns = probe.signs;
+        shuntingLimitRanges = probe.ranges;
         const newRoads = probe.roadsBetween
             .filter(road => !roadSeeds.has(road.railTrack) && !stationNames.has(road.railTrack));
         if(!newRoads.length) break;
         newRoads.forEach(road => roadSeeds.set(road.railTrack, road.station));
     }
 
-    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimitSigns, postTracks: []};
+    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimitSigns, shuntingLimitRanges, postTracks: []};
 }
 
 /**
@@ -314,7 +317,7 @@ function growCategory(railTracks, seeds, taken, shrink = false){
  * radius is half its length. Tracks with an end on that circle are the tracks connecting to it.
  * @returns {Array} The connection tracks of all turntables
  */
-function detectTurntableConnections(railTracks){
+export function detectTurntableConnections(railTracks){
     const connections = new Set();
     for(let turntable of railTracks){
         if(!turntable.isTurntable || !turntable.curves.length) continue;
@@ -487,7 +490,8 @@ const shuntingLimitSearchDistance = 600;
  * @param {Set} stationTracks Every track of the yards, service, extra yard and station tracks
  * @param {Function} stationNameOf Gives the station a station track belongs to, or null
  * @param {Array} spurTracks Spurs, the limits never grow into them
- * @returns {{limits: Map, signs: Array, roadsBetween: Array, limitEnds: Array, stationConnections: Array}} limits: curve -> [{from, to}], meters from the start of the curve.
+ * @returns {{limits: Map, signs: Array, ranges: Map, roadsBetween: Array, limitEnds: Array, stationConnections: Array}} limits: curve -> [{from, to}], meters from the start of the curve.
+ * ranges: track -> [{from, to}], the meters of the track inside a limit.
  * roadsBetween: [{railTrack, station}] the plain tracks between the limits of one station.
  * stationConnections: [{stations: [A, B], tracks}] tracks reached by the limits of two different stations.
  * signs: the end of each limit, [{position, direction, railTrack, fromStart, distance}], position being on the middle of the track, direction being a unit vector (x, z) pointing away from the station.
@@ -699,7 +703,12 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
             }
         }
     }
-    return {limits, signs, roadsBetween, limitEnds, stationConnections: [...connections.values()]};
+    // Where every track is inside a limit, whatever the station: track -> [{from, to}] meters from the start of the track
+    const ranges = new Map();
+    for(let [railTrack, stationCoverage] of coverage){
+        ranges.set(railTrack, [...stationCoverage.values()].flat().map(({from, to}) => ({from, to})));
+    }
+    return {limits, signs, ranges, roadsBetween, limitEnds, stationConnections: [...connections.values()]};
 }
 
 /**

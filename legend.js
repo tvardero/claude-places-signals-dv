@@ -118,10 +118,13 @@ function addSettingEntry(thisSetting, parent, indent=0){
             }
             break;
         case 'integer':
+        case 'decimal': {
+            // A decimal entry is a number input too, but it takes fractions (step 0.1 unless the entry says otherwise)
+            const whole = thisSetting.settingType == 'integer';
             thisSetting.inputElement = document.createElement('input');
             thisSetting.inputElement.type = 'number';
-            thisSetting.inputElement.step = 1;
-            thisSetting.inputElement.min = thisSetting.min ?? 1;
+            thisSetting.inputElement.step = whole ? 1 : (thisSetting.step ?? 0.1);
+            thisSetting.inputElement.min = thisSetting.min ?? (whole ? 1 : 0);
             if(thisSetting.max != null) thisSetting.inputElement.max = thisSetting.max;
             thisSetting.inputElement.value = thisSetting.state;
             thisSetting.inputElement.style.width = '6em';
@@ -129,7 +132,7 @@ function addSettingEntry(thisSetting, parent, indent=0){
                 // Applied when the entry is done, not at every key
                 thisSetting.inputElement.addEventListener('change', e => {
                     const value = Number(e.target.value);
-                    if(e.target.value === '' || !Number.isInteger(value) || value < Number(e.target.min) || (e.target.max !== '' && value > Number(e.target.max))){
+                    if(e.target.value === '' || !Number.isFinite(value) || (whole && !Number.isInteger(value)) || value < Number(e.target.min) || (e.target.max !== '' && value > Number(e.target.max))){
                         e.target.value = thisSetting.state; // not a whole number: the old one stays
                         return;
                     }
@@ -143,6 +146,7 @@ function addSettingEntry(thisSetting, parent, indent=0){
                 thisSetting.func(thisSetting.state);
             }
             break;
+        }
         case 'field':
             thisSetting.inputElement = document.createElement('input');
             thisSetting.inputElement.type = 'text';
@@ -225,6 +229,7 @@ function resetSettingEntry(entry){
         case 'slider':
         case 'field':
         case 'integer':
+        case 'decimal':
             entry.inputElement.value = entry.state;
             break;
     }
@@ -236,6 +241,7 @@ function resetSettingEntry(entry){
         case 'dropdown':
         case 'slider':
         case 'integer':
+        case 'decimal':
             if(entry.func) entry.func(entry.state);
     }
     if(entry.children){
