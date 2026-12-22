@@ -365,10 +365,10 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
         },
         {
             label: 'Shunting block length (locomotive length) (m)',
-            tooltip: 'Meters of track a shunting block has: the length of a locomotive. The default is the longest locomotive of the game (the S282 with its tender, about 22 m) rounded up to a multiple of 10. Whole meters',
+            tooltip: 'Meters of track a shunting block has: the length of a locomotive. The default is the longest locomotive of the game (the S282 with its tender, about 22 m) rounded up to a multiple of 5 (25 m). Whole meters',
             id: 'integer_shuntingBlockLength',
             saveState: true,
-            state: 30,
+            state: 25,
             func: state => setShuntingBlockLengthSetting(state),
         },
         {

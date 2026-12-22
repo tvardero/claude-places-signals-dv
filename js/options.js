@@ -65,9 +65,9 @@ export function setExitSignalsOnStorage(flag){
 
 /**
  * Meters of track a shunting block has: the length of a locomotive (set from the settings). The default is the longest locomotive of the game, the
- * S282 steam locomotive with its tender, about 22 m, rounded up to a multiple of 10 m.
+ * S282 steam locomotive with its tender, about 22 m, rounded up to a multiple of 5 m (25 m).
  */
-export let shuntingBlockLength = 30;
+export let shuntingBlockLength = 25;
 
 /** Sets the length of a shunting block, in meters (from the settings), the logic has to be evaluated again */
 export function setShuntingBlockLength(meters){

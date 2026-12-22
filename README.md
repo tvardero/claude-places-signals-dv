@@ -13,3 +13,4 @@ No build step. Serve the folder with any static server, for example `python3 -m 
 ## Contribution notes
 
 Please avoid using AI to generate code for pull requests. It makes it much more difficult to maintain and slows maintenance of features to a crawl. This project was built by hand with a specific architecture. AI may make functional code, but not sensible code.
+
