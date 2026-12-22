@@ -36,7 +36,7 @@ const maxGrowLength = 600;
  * - serviceTracks: turntables and their connections, parking (usage P*) and D usage yard tracks, M and T* yard tracks, and what grows from them (see growCategory)
  * - extraYardTracks: A yard tracks, and what grows from them like service does, shrunk back to the first junction like yards (see growCategory)
  * - stationTracks: every other track inside station limits ([#] and [Y]), and every junction with a leg on them
- * - postTracks: mainline track around junctions outside of stations, where a full block does not fit
+ * - postTracks: empty here, posts need the circuits: they are found by evaluatePostTracks, after SignalCircuits.evaluate
  * @param {Array} railTracks
  * @returns {{yards: Yard[], abandonedTracks: Array, spurTracks: Array, serviceTracks: Array, extraYardTracks: Array, stationTracks: Array, stationNames: Map, postTracks: Array}}
  */
@@ -85,9 +85,21 @@ export function evaluate(railTracks){
         newRoads.forEach(road => roadSeeds.set(road.railTrack, road.station));
     }
 
-    const posts = evaluatePosts(railTracks, new Set([...taken, ...stationTracks, ...spurTracks]));
+    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimitSigns, postTracks: []};
+}
 
-    return {yards: collectYards(trackGroups), abandonedTracks, spurTracks, serviceTracks, extraYardTracks, stationTracks, stationNames, shuntingLimitSigns, ...posts};
+/**
+ * Posts, the last part of the station map: they depend on the circuits (see evaluatePosts).
+ * @param {Object} stationMap The result of evaluate, without posts
+ * @param {Map} circuits The result of SignalCircuits.evaluate for the same tracks and station map
+ * @returns {Array} The post tracks, to be set as stationMap.postTracks
+ */
+export function evaluatePostTracks(railTracks, stationMap, circuits){
+    const claimed = new Set([
+        ...stationMap.abandonedTracks, ...stationMap.serviceTracks, ...stationMap.extraYardTracks,
+        ...stationMap.stationTracks, ...stationMap.spurTracks, ...stationMap.yards.flatMap(yard => yard.tracks),
+    ]);
+    return evaluatePosts(railTracks, claimed, circuits).postTracks;
 }
 
 /** Plain tracks with one end that touches no other track, and the other one that does */
@@ -730,18 +742,38 @@ function stationNameResolver(railTracks, trackGroups, stationNames, everyStation
 }
 
 /**
+ * The length of the longest plain circuit on a track, in meters: what is left of the track after the circuits of switches and crossings
+ * grew over it, cut at shunting limits and split by the block lengths. A circuit that goes over more than one piece (merged short ones)
+ * counts as the sum of its plain pieces. A track without a plain circuit gives 0.
+ * @param {Map} circuits The result of SignalCircuits.evaluate (track -> pieces)
+ * @returns {function(Object): number} railTrack => length
+ */
+function circuitRoadLength(circuits){
+    const lengths = new Map(); // circuit -> length
+    for(let pieces of circuits.values()){
+        for(let piece of pieces){
+            if(piece.kind == 'plain') lengths.set(piece.circuit, (lengths.get(piece.circuit) ?? 0) + piece.to - piece.from);
+        }
+    }
+    return railTrack => Math.max(0, ...(circuits.get(railTrack) ?? []).filter(piece => piece.kind == 'plain').map(piece => lengths.get(piece.circuit)));
+}
+
+/**
  * Posts.
  * 1. Seeds are the junctions outside of stations: switches that no category has claimed.
- * 2. They grow in all directions, over the roads that could not fit one full block (shorter than
- *    minBlockLength) and the junctions between them. A road of a full block or longer is not part of a post.
+ * 2. They grow in all directions, over the roads that could not fit one full block and the junctions between them. A road is
+ *    measured by its circuits, not by its track: the length of a plain circuit on it (what the switches and crossings next to it
+ *    left, see circuitRoadLength). A road with a circuit of minBlockLength or longer is not part of a post.
  * 3. Only unused mainline track is used: nothing that a station category or a spur has.
  * 4. A track that is not a post, with both of its ends on the same post, is part of that post.
  * 5. Ungrow: a post end that touches no other post track is a loose end. From a loose end, the plain tracks up to the first switch
  *    are not post. The switch and its branches stay.
  * @param {Set} claimed Every track of the yards, service, extra yard, station tracks and spurs
+ * @param {Map} circuits The result of SignalCircuits.evaluate
  * @returns {{postTracks: Array}} Whole tracks
  */
-function evaluatePosts(railTracks, claimed){
+function evaluatePosts(railTracks, claimed, circuits){
+    const roadLength = circuitRoadLength(circuits);
     const touching = {};
     const trackKeys = new Map();
     for(let railTrack of railTracks){
@@ -784,7 +816,7 @@ function evaluatePosts(railTracks, claimed){
             if(railTrack.isJunction){
                 const tracks = switchOf.get(railTrack) ?? [railTrack];
                 if(tracks.every(unused)) addTracks(tracks);
-            }else if(trackLength(railTrack) < minBlockLength){
+            }else if(roadLength(railTrack) < minBlockLength){
                 addTracks([railTrack]);
             }
         }

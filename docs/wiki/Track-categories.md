@@ -68,9 +68,11 @@ A shunting limit is the stretch from a station out to its W5 sign.
 
 ## Posts
 
+Posts are found last, after the [[circuits|Signal-circuits]], because the circuits decide the lengths. The other categories do not depend on them.
+
 Posts are mainline junction areas outside stations, where a full block does not fit.
 1. Seeds are switches outside stations that no category has claimed.
-2. They grow in all directions over roads shorter than the minimal block length and the junctions between them. A road of a full block or longer is not part of a post.
+2. They grow in all directions over roads where a full block does not fit, and the junctions between them. A road is measured by its circuits, not by its track length: it is the longest plain [[circuit|Signal-circuits]] on it, what is left after the circuits of switches and crossings grew over the track (a track without a plain circuit is 0 m). A road with a plain circuit of the minimal block length or longer is not part of a post.
 3. Only unused mainline track counts. Nothing that a station category or a spur has.
 4. A track with both ends on the same post is part of that post.
 5. Ungrow: a post end that touches no other post track is a loose end. From it, the plain tracks up to the first switch are not post. The switch and its branches stay.

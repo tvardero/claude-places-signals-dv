@@ -420,20 +420,10 @@ export function setShuntingLimitLength(meters){
     return true;
 }
 
-/** Debug: how far the signal logic is worked out, 'stations' (station map), 'circuits' (and the circuits) or 'signals' (and the placed signals) */
-export let evaluationDepth = 'signals';
-
-/** Debug: sets how far the signal logic is worked out, the map is loaded again by the caller. Returns false when it did not change */
-export function setEvaluationDepth(depth){
-    if(!['stations', 'circuits', 'signals'].includes(depth) || depth == evaluationDepth) return false;
-    evaluationDepth = depth;
-    return true;
-}
-
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 41;
+const compiledVersion = 48;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
@@ -442,7 +432,6 @@ function compiledKey(){
     const length = railTracks.reduce((sum, railTrack) => sum + railTrack.curves.reduce((inner, curve) => inner + curve.length, 0), 0);
     return JSON.stringify({
         version: compiledVersion, tracks: railTracks.length, length: Math.round(length),
-        depth: evaluationDepth,
         blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance,
     });
 }
@@ -489,6 +478,18 @@ function deserializeCompiled(data){
 }
 
 /**
+ * Evaluates the station map and the circuits together: the station map without posts, then the circuits, then the posts, which are
+ * measured by the circuits and are set on the station map.
+ * @returns {{stationMap: Object, circuits: Map}}
+ */
+function evaluateStationMapAndCircuits(railTracks){
+    const stationMap = StationMap.evaluate(railTracks);
+    const circuits = SignalCircuits.evaluate(railTracks, stationMap);
+    stationMap.postTracks = StationMap.evaluatePostTracks(railTracks, stationMap, circuits);
+    return {stationMap, circuits};
+}
+
+/**
  * The compiled signal data: the station map, the circuits, the markers of the placed signs.
  * From the local storage when it holds data of the same tracks, settings and version, otherwise worked out and stored.
  */
@@ -507,10 +508,8 @@ export function compileSignals(){
     }catch(error){
         // Nothing or unreadable data in the storage: compile
     }
-    const stationMap = StationMap.evaluate(railTracks);
-    // The later stages are left out (empty) when the debug depth stops before them
-    const circuits = evaluationDepth == 'stations' ? new Map() : SignalCircuits.evaluate(railTracks, stationMap);
-    const markers = evaluationDepth == 'signals' ? SignalPlacement.evaluate(stationMap, circuits) : [];
+    const {stationMap, circuits} = evaluateStationMapAndCircuits(railTracks);
+    const markers = SignalPlacement.evaluate(stationMap, circuits, railTracks);
     compiled = {key, tracks: railTracks, stationMap, circuits, markers};
     try{
         localStorage.setItem(compiledStorageKey, JSON.stringify(serializeCompiled(key, stationMap, circuits, markers)));

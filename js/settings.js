@@ -308,21 +308,6 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             label: '<hr><div class="quiet">Debug</div>',
             id: 'header_debug',
         },
-        ...[
-            ['stations', 'Evaluate only stations and posts', 'Debug: only the station map is worked out (track categories, shunting limits), no circuits and no signals'],
-            ['circuits', 'Evaluate stations, posts and circuits', 'Debug: the station map and the signal circuits are worked out, no signals are placed'],
-            ['signals', 'Evaluate stations, posts, circuits and signals', 'Debug: the whole signal logic is worked out'],
-        ].map(([depth, label, tooltip]) => ({
-            label,
-            tooltip,
-            id: `radio_evaluationDepth_${depth}`,
-            radioGroup: 'evaluationDepth',
-            value: depth,
-            state: depth == 'signals',
-            func: state =>{
-                if(state && MapData.setEvaluationDepth(depth)) reloadSignalGroups(); // not at start-up, nothing changed then
-            },
-        })),
         {
             label: 'Circuit areas',
             tooltip: 'Debug: draws the area (4 m wide, curved with the track) that every circuit piece takes, to see where circuits end and touch',
