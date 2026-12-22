@@ -1,6 +1,6 @@
 # Signal placement
 
-The signal placement logic was mostly erased, to be written again. Only the W5 signs, the entry signals, the repeater signals of the entry signals, the distant and ABS signals between them, the big and small shunting signals and the Z1 and D1 signs and the exit signals of spurs, posts and yard tracks are placed (`js/signalplacement.js`).
+The signal placement logic was mostly erased, to be written again. Only the W5 signs, the entry signals, the repeater signals of the entry signals, the distant and ABS signals between them, the big and small shunting signals, the dwarf exit signals and the Z1 and D1 signs and the exit signals of spurs, posts and yard tracks are placed (`js/signalplacement.js`).
 
 1. A W5 stands at the end of every shunting limit (the signs found by the [[Track categories|Track-categories]]), facing away from the station.
 2. Every sign and signal stands 2.1 m to the right of the track, looking the way the sign faces (`sideOffset` and `offsetToRight` in the code). The W5 faces the way trains leave the station.
@@ -10,6 +10,8 @@ The signal placement logic was mostly erased, to be written again. Only the W5 s
 6. If a station or a post is reached on the way (any track of a category, a spur too), the signal in that direction is dropped. No signal stands on a spur.
 7. A signal is dropped when another entry signal facing the same way stands within the minimal block length on the stretch before it (measured as in rule 4: over plain circuits, up to a junction or a circuit that is not plain). The signals that stay come first, then the moved ones, and only kept signals count.
 8. Entry signals facing the same way are merged into one when they are within 5 m on the same track, or within 1 m on any tracks (two tracks that join end to end). Parallel tracks, like the legs of a switch, are never merged. The signals that stay are placed first, so a moved signal that lands on one is merged into it.
+
+The exit signals (of spurs, posts and yard tracks) and the shunting signals that stand before a switch or a crossing stand 1 m back from the end of the circuit before it, so they are clear of the switch circuit and of the circuits of the tracks next to it.
 
 ## Repeater signals
 
@@ -48,23 +50,25 @@ They are placed before the W5 signs.
 
 ## Exit signals on yard tracks
 
-1. Yard tracks and extra yard (A) tracks with the usage inbound (I), outbound (O) or passenger loading (LP) get exit signals, and so do the storage (S) and passenger car storage (SP) ones when the setting "Place exit signals on storage tracks" is on. The passthrough yard tracks (unnamed, designation "--", in a yard, an extra yard or a station) get them too.
+1. Yard tracks and extra yard (A) tracks with the usage inbound (I), outbound (O) or passenger loading (LP) get exit signals, and so do the storage (S) and passenger car storage (SP) ones when the setting "Place exit signals on storage tracks" is on. Of the passthrough yard tracks (unnamed, designation "--") only the longest one of each yard gets them (the longest one that has a plain circuit; the ones in extra yards and station tracks count by their station).
 2. The seed of a track is its longest stretch of plain circuits.
 3. From the seed the track is followed both ways over plain circuits (and plain tracks that join it end to end) up to the first junction or crossing. A dead end gets none.
 4. The exit signal stands before that junction or crossing, at the end of the last plain circuit, facing away from the seed. One in each direction. None stands inside a shunting limit or looks at a dead end (every way ahead, through switches too, ends at an end that touches nothing). It is 2.1 m to the right as it faces and has no speed bars for now.
 
 ## Big shunting signals
 
-1. Named yard tracks and named extra yard (A) tracks (a yard name and a siding number, like A-01-S), but not the ones with the usage inbound, outbound or passenger loading (they get exit signals, and so do the storage ones when the setting "Place exit signals on storage tracks" is on), get a big shunting signal the way the exit signals of yard tracks are placed: the seed is the longest stretch of plain circuits, the track is followed both ways up to the first junction or crossing, and the signal stands before it, at the end of the last plain circuit, facing away from the seed. None stands inside a shunting limit or looks at a dead end (every way ahead, through switches too, ends at an end that touches nothing). The small shunting signals take those places.
+1. Named yard tracks and named extra yard (A) tracks (a yard name and a siding number, like A-01-S), but not the ones with the usage inbound, outbound or passenger loading (they get exit signals, and so do the storage ones when the setting "Place exit signals on storage tracks" is on), get a big shunting signal the way the exit signals of yard tracks are placed: the seed is the longest stretch of plain circuits, the track is followed both ways up to the first junction or crossing, and the signal stands before it, at the end of the last plain circuit, facing away from the seed. None stands inside a shunting limit or looks at a dead end (every way ahead, through switches too, ends at an end that touches nothing). The small shunting signals take those places. On the extra yard (A) tracks only, where a whole train fits behind the signal (the plain run behind it is at least the shunting limit length, the train length), it is an exit signal instead.
 2. Service tracks (turntables and their connections, parking, usage D, M and T yard tracks, and what grows from them) get one at each exit: an end of a plain service track that touches a track that is not a service track (a turntable does not count). It stands at the end of the last plain circuit at that end, facing out of the service tracks. An exit that looks at a dead end gets none.
 3. Each is 2.1 m to the right of the track as it faces.
 
-## Small shunting signals
+## Small shunting signals and dwarf exit signals
 
 They are placed last.
-1. Before every switch in a station or on a spur (and only there: tracks of the yards, extra yards, service tracks, station tracks and spurs, and the switch is one of them too): on each plain track that ends at the switch, at the end of the last plain circuit at that end, facing the switch. And before every crossing on those tracks, in each direction: at the end of the plain circuit that ends at the circuit of the crossing, facing the crossing.
+1. Before every switch in a station (and only there: tracks of the yards, extra yards, service tracks and station tracks, and the switch is one of them too; none is placed on spurs): on each plain track that ends at the switch, at the end of the last plain circuit at that end, facing the switch. And before every crossing on those tracks, in each direction: at the end of the plain circuit that ends at the circuit of the crossing, facing the crossing.
 2. It is only placed where the switch or the crossing does not have a signal yet: it is dropped when an entry, exit or shunting signal facing the same way already stands on that track within the shunting block length behind it, or within 5 m before it.
 3. It is dropped when a locomotive does not fit before it: the plain run behind it, over plain circuits and plain tracks that join end to end up to a junction or a circuit that is not plain, is shorter than the shunting block length.
-4. It is 2.1 m to the right of the track as it faces.
+4. Outside of the yards (on service tracks and station tracks; yard and extra yard tracks keep the small shunting signal): where a whole train fits behind the signal (the plain run behind it is at least the shunting limit length, the train length), it is a dwarf exit signal instead of a small shunting signal.
+5. The entry of a station: before the first switch of a station (a switch of the yards, extra yards, service tracks or station tracks), on the track outside the station (not a spur) that ends at it, at the end of its last plain circuit, facing the switch. The same checks apply (no signal yet, a locomotive fits behind it). It is always a small shunting signal.
+6. It is 2.1 m to the right of the track as it faces.
 
 The icons stay in `js/signalicons.js`: entry and exit signals, repeaters, distant, big and small shunting signals, ABS (with S1a, last), the departure repeater, the wrong side signals, W5 and W11a.
