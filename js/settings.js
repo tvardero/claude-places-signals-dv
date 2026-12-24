@@ -356,7 +356,7 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
         },
         {
             label: 'Place exit signals on storage tracks',
-            tooltip: 'Decides which signal the storage and passenger car storage tracks of the yards get: checked, an exit signal, unchecked, a big shunting signal',
+            tooltip: 'Decides which signal the storage and passenger car storage tracks of the yards get: checked, an exit signal, unchecked, a small shunting signal',
             id: 'toggle_exitSignalsOnStorage',
             saveState: true,
             state: false,

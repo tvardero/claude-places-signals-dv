@@ -14,7 +14,7 @@ These change the signal logic. Changing one reloads the map and works the signal
 
 | Setting | Default | Accepted | Effect |
 |---|---|---|---|
-| Place exit signals on storage tracks | off | on / off | On: storage (`S`) and passenger car storage (`SP`) yard tracks get exit signals. Off: they get big shunting signals |
+| Place exit signals on storage tracks | off | on / off | On: storage (`S`) and passenger car storage (`SP`) yard tracks get exit signals. Off: they get small shunting signals |
 | Train width | 3.8 | 1 to 10, any decimal | A circuit takes an area of this width around its track. Where a circuit ends, the edge must be half of this from every other track |
 | Shunting limit length (train length) | 300 | whole number, 1 or more | Distance from the end of a station to its shunting limit (W5). Also the length that counts as "a whole train fits" |
 | Shunting block length (locomotive length) | 25 | whole number, 1 or more | Room a locomotive needs behind a small shunting signal. Default: the longest locomotive in the game (S282 with tender, about 22 m) rounded up to a multiple of 5 |
