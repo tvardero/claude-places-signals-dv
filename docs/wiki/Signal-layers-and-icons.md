@@ -1,13 +1,36 @@
 # Signal layers and icons
 
-The code wins where this page and the code differ. Distances are in meters.
+The icons are drawn with canvas paths in `js/signalicons.js`, after Polish signals.
 
-![The signal icons: entry, exit, repeater I to III, distant, shunting, W5, ABS, departure repeater, wrong side and W11a](images/signal_icons.png)
+![Signal icons in a row](images/signal_icons.png)
 
-The picture shows the signal icons in a row (the sign preview of the map). It was taken before the Z1 and D1 signs were added, and before the last ABS signals (W18) and the wrong side signals (left and right) became states of one signal each.
+The picture shows, from left to right: entry signals (four speed bar variants), exit signals (four variants), repeaters I to III, distant, big shunting, small shunting, W5, dwarf exit, automatic block (two states), automatic block with S1a (two states), departure repeater, wrong side (left and right) and W11a (3, 2 and 1 stripes). The Z1 and D1 signs are not in it.
 
-- Layers: Main Signals (entry, exit), ABS and Distant Signals, Repeater Signals, Shunting Signals, Track End. Signals and signs show from zoom 0.15.
-- Signal types: Entry, Exit (both with speed bars under the head, green first then yellow: variants with both, green only, yellow only, none), Repeater (I, II, III), Distant, Big shunting, Small shunting, ABS and ABS with S1a (state Last (W18): the W18 board under it, the others have no state), Departure repeater, Wrong side signal W15 (state: Signal placed on the left, or Signal placed on the right, the triangle points to that side), Signal forewarning W11a (tall white board with 3, 2 or 1 diagonal black stripes), Buffer stop Z1 (small black square board with a white circle and a fat black minus in it), Track closed D1 (red horizontal bar with a thin white outline).
-- W5 signs show with the Shunting Signals layer. Z1 and D1 signs show with the Track End layer.
-- Debug layers: Circuit areas, one toggle: draws the area of every circuit piece, as wide as a train (3.8 m by default), of any kind.
+## Layers
 
+Every layer also needs "Signage" to be on. Placed signals show from zoom 0.15.
+
+| Layer | Shows | Placed by the logic |
+|---|---|---|
+| Main Signals | Entry, exit, dwarf exit, departure repeater, wrong side, W11a | Entry, exit, dwarf exit |
+| ABS and Distant Signals | Distant, automatic block, automatic block with S1a | Distant, automatic block |
+| Repeater Signals | Repeater | Yes |
+| Shunting Signals | Big shunting, small shunting, W5 | All three |
+| Track End | Z1, D1 | Both |
+
+## Types and states
+
+| Type | States |
+|---|---|
+| Entry, Exit | Speed bars under the head: green and yellow, green, yellow, none |
+| Repeater | I, II, III |
+| Automatic block, and with S1a | None, or "Last (W18)" with the W18 board under it |
+| Wrong side signal (W15) | Signal placed on the left, or on the right (the triangle points to that side) |
+| Signal forewarning (W11a) | 3, 2 or 1 diagonal stripes |
+| Buffer stop (Z1) | Black square board with a white circle and a black minus |
+| Track closed (D1) | Red horizontal bar with a white outline |
+| Distant, big shunting, small shunting, W5, dwarf exit, departure repeater | None |
+
+## Icon preview
+
+When the map loads, one of each icon and state is also drawn in a row north of Steel Mill (from zoom 0.3). It is a preview, not placed signalling.

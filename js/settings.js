@@ -334,6 +334,23 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             }
         },
         {
+            label: '<hr><div class="quiet">Signals</div>',
+            id: 'header_signals',
+        },
+        {
+            label: 'Signal pack',
+            id: 'dropdown_signalPack',
+            saveState: true,
+            options: [
+                'Serbian',
+                'Polish',
+                'Russian',
+                'German',
+            ],
+            state: 'Polish',
+            func: () => {}, // No logic yet. The panel only saves a dropdown that has a func
+        },
+        {
             label: '<hr><div class="quiet">Signal placement rules</div>',
             id: 'header_signalPlacementRules',
         },

@@ -1,10 +1,54 @@
 # Map rules
 
-The code wins where this page and the code differ. Distances are in meters.
+How the map itself is drawn. Distances are in meters.
 
-- Zoom: scroll steps are 1.25x and button steps 1.5x. Zoom goes from 0.01 to 60. The default map padding is 500.
-- Anything more than 60 px outside the view is culled.
-- Zones are at most 700 m long.
-- Curve grade, length and curvature are sampled at 80 steps per Bezier curve.
-- Grade colors, the speed gradient and the altitude gradient are in `config.js`. Siding usage codes: I Inbound, O Outbound, L Loading, P Locomotive Parking, S Car Storage, LP Passenger Transfer, SP Passenger Car Storage, D Service & Repair.
+## View
 
+- Zoom goes from 0.01 to 60. One scroll step is 1.25x, one zoom button press 1.5x.
+- The map is loaded with 500 m of padding around the tracks.
+- Markers more than 60 px outside the view are not drawn.
+
+## Grade and speed signs
+
+- A grade arrow or speed sign covers a zone of track with the same grade class (and direction) or posted speed. A zone is closed once it passes 700 m.
+- Flat zones get no grade arrow.
+- Grade, length and curvature of each Bezier curve are sampled in 80 steps.
+- Short zones and high speeds only show their sign when zoomed in further. Speed signs above 30 on yard tracks and switches need more zoom too.
+
+## Yard labels
+
+- A yard name shows at the average position of its sidings, between zoom 0.25 and 2.5.
+- Siding labels show from zoom 2.5. Passthrough sidings (designation `--`) and abandoned yards have none.
+
+Siding usage codes (the last part of a siding name):
+
+| Code | Usage |
+|---|---|
+| I | Inbound |
+| O | Outbound |
+| L | Loading |
+| P | Locomotive parking |
+| S | Car storage |
+| LP | Passenger transfer |
+| SP | Passenger car storage |
+| D | Service and repair |
+
+## Color modes
+
+| Mode | Tracks are colored by |
+|---|---|
+| None | White |
+| Grade (default) | Grade class |
+| Altitude | Height, on a gradient |
+| Speed | Posted speed, on a gradient |
+| Track Type | Designated yard, other yard, switch, turntable, abandoned, other |
+| Track Random | One random color per track |
+| Curve Random | One random color per Bezier curve |
+| Stations and posts | [Track category](Track-categories): abandoned black, spur pink, service purple, yards blue (one shade per yard), extra yard teal, station yellow, post red, mainline grey |
+| Signal circuits random | One color per [signal circuit](Signal-circuits). Turntables are dark |
+
+In the None, Grade and Altitude modes, track with a posted speed of 0 is tinted dark red.
+
+In "Signal circuits random" the tooltip of a circuit shows its number (written like `c261`, while tracks and switches are `#261`), its kind, its length, the piece under the cursor and what that piece overlaps.
+
+Grade colors and the speed and altitude gradients are in `config.js`.
