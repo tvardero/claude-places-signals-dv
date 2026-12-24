@@ -37,7 +37,7 @@ The rules are grouped by [track category](Track-categories): first inside statio
 
 This covers extra yard (`A`) tracks too.
 
-1. An **exit signal** is placed on both ends of every track with usage `I`, `O` or `LP` (also `S` and `SP` if "Place exit signals on storage tracks" is on), and of the longest passthrough track (designation `--`) of each yard. See [yard track signals](#exit-and-shunting-signals-on-yard-tracks).
+1. An **exit signal** is placed on both ends of every track with usage `I`, `O` or `LP` (also `S` and `SP` if "Place exit signals on storage tracks" is on), and of every passthrough track (designation `--`) longer than 100 m. See [yard track signals](#exit-and-shunting-signals-on-yard-tracks).
 2. Where the exit signal would be on a dead end, an **S1 signal** is placed instead.
 3. Where the exit signal points into a dead end, a **terminus signal** is placed instead.
 4. Where no exit signal is placed, on the other tracks with a yard name and siding number, a **big shunting signal** is placed instead.
@@ -60,7 +60,7 @@ This covers extra yard (`A`) tracks too.
 
 ## Signal placement on other station tracks
 
-1. **Exit signals** on passthrough tracks (designation `--`): only the longest one of each station, counted together with the passthrough extra yard tracks.
+1. **Exit signals** on passthrough tracks (designation `--`) longer than 100 m.
 2. **Small shunting signals** before switches and crossings.
 3. Where a whole train fits on the plain run behind such a signal, it is an **exit signal** instead.
 

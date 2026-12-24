@@ -75,7 +75,7 @@ export function setShuntingBlockLength(meters){
 }
 
 /** Meters wide a train is (set from the settings): a circuit takes an area of this width around its track, and the edge where a circuit ends must be half of it from every other track */
-export let trainWidth = 3.8;
+export let trainWidth = 3.5;
 
 /** Sets the width of a train, in meters (from the settings), the logic has to be evaluated again */
 export function setTrainWidth(meters){

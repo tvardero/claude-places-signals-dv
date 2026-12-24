@@ -24,8 +24,8 @@ const clearanceMargin = 1;
  * 2. Two plain tracks that cross without a switch, near the same height (3 m), make a crossing: a cross that goes 1.5 m / sin(angle)
  *    in each direction from the crossing point on both tracks (1.5 m at 90 degrees, longer the sharper the angle, the sine is taken
  *    as 0.1 at the least), and it is one circuit. The tracks are cut there. Crossings that still overlap on a track are merged into one circuit.
- * 3. Clearance: a circuit takes an area half of the train width on each side of its track (1.9 m, 3.8 m wide, by default). Switch circuits and crossing circuits grow over the plain tracks next to
- *    them (along chains of plain tracks that join end to end) until the edge across the track where they end (as wide as a train) is half the train width (1.9 m) or more from
+ * 3. Clearance: a circuit takes an area half of the train width on each side of its track (1.75 m, 3.5 m wide, by default). Switch circuits and crossing circuits grow over the plain tracks next to
+ *    them (along chains of plain tracks that join end to end) until the edge across the track where they end (as wide as a train) is half the train width (1.75 m) or more from
  *    every other track at about the same height (3 m), up to 100 m. Each growth that was needed gets 1 m more, as a margin.
  *    Crossings grow first, then switches from their heels (a switch does not grow from its toe). When
  *    two circuits meet before both are clear:
@@ -111,7 +111,7 @@ export function pieceArea(railTrack, from, to, step = 2){
 
 /**
  * Rule 3: how far the circuits of switches and crossings grow over the plain tracks next to them to keep clear of the other circuits.
- * A circuit takes an area half of the train width on each side of its track (1.9 m, 3.8 m wide, by default). The edge where a circuit ends must be that far or more from
+ * A circuit takes an area half of the train width on each side of its track (1.75 m, 3.5 m wide, by default). The edge where a circuit ends must be that far or more from
  * every other track (at about the same height), or a train standing at the end would foul it. Growing is done along chains of plain tracks
  * (plain tracks that join end to end). Crossings grow first, then switches from their heels, not from their toe.
  * Two circuits that grow towards each other and run out of room stop at the middle of the gap. A switch heel that grows towards the toe of

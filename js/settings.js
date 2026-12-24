@@ -369,7 +369,7 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             saveState: true,
             min: 1,
             max: 10,
-            state: 3.8,
+            state: 3.5,
             func: state => setTrainWidthSetting(state),
         },
         {
@@ -451,7 +451,7 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
         },
         {
             label: 'Circuit areas',
-            tooltip: 'Debug: draws the area (as wide as a train, 3.8 m by default, curved with the track) that every circuit piece takes, to see where circuits end and touch',
+            tooltip: 'Debug: draws the area (as wide as a train, 3.5 m by default, curved with the track) that every circuit piece takes, to see where circuits end and touch',
             id: 'toggle_circuitAreas',
             state: false,
             func: state =>{

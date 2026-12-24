@@ -2,7 +2,7 @@
 
 Stage 2 of the [signal logic](Home#the-signal-pipeline), in `js/signalcircuits.js`. It cuts every track into circuits. Distances are in meters. The values named here are [settings](Settings).
 
-A circuit takes an area as wide as a train (3.8 m by default, 1.9 m on each side of the track). Turntables are in no circuit. Turn on the "Circuit areas" debug layer to see them on the map.
+A circuit takes an area as wide as a train (3.5 m by default, 1.75 m on each side of the track). Turntables are in no circuit. Turn on the "Circuit areas" debug layer to see them on the map.
 
 ## Kinds of pieces
 
