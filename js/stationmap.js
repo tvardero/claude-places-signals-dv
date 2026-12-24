@@ -477,12 +477,13 @@ const shuntingLimitSearchDistance = 600;
 
 /**
  * Shunting limits.
- * 1. Seeds: the unclaimed tracks that touch a station track (any category) are where the limits start.
+ * 1. Seeds: the unclaimed tracks that touch a station track (any category) are where the limits start. That is the first switch into the station,
+ *    the outermost station switch: every switch next to a station track is a station track itself (see evaluateStationTracks, rule 2).
  * 2. A limit grows from a seed over unclaimed tracks and unclaimed junctions only (not station tracks, turntables, spurs or abandoned tracks):
  *    - a junction entered at a heel is only passed toward its toe,
  *    - a junction entered at its toe is passed to each of its heels, separately.
  *    It also never steps to a point closer to the station along the track than the one it is on.
- * 3. The growth stops shuntingLimitDistance meters from the station track, or in the middle between the station and the nearest end of another station (limits of two stations do not overlap). A track section is only partly inside the limit when
+ * 3. The growth stops shuntingLimitDistance meters from that switch, or in the middle between the station and the nearest end of another station (limits of two stations do not overlap). A track section is only partly inside the limit when
  *    the limit falls in the middle of it, that part is given as a range in meters along the curve, the tracks themselves are not split.
  * 4. From the end of every limit the same plain track is followed shuntingLimitSearchDistance meters further, up to the first
  *    junction. If a limit of another end of the same station is passed on the way, that plain track is given back in

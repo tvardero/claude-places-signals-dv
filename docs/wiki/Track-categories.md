@@ -86,12 +86,12 @@ A track without a station name takes the name of a track it touches.
 
 A shunting limit is the stretch from a station out to its **W5** sign.
 
-1. It starts where a station track (any station category) meets a track outside the station.
+1. It starts at the first switch into the station: the outermost station switch, on the side away from the station. Every switch next to a station track is part of the station (station tracks rule 2), so no other switch lies between.
 2. It grows over mainline tracks and switches. Station tracks, turntables, spurs and abandoned tracks stop it.
    - A switch entered at a heel is passed only toward its toe.
    - A switch entered at its toe is passed to each heel separately.
    - It never turns back toward the station.
-3. It ends at the shunting limit length (300 m by default) from the station, or halfway to the nearest end of another station, so two stations' limits never overlap. A limit can end in the middle of a track.
+3. It ends at the shunting limit length (300 m by default) from that switch, or halfway to the nearest end of another station, so two stations' limits never overlap. A limit can end in the middle of a track.
 4. **Balloon tracks:** from the end of every limit, the same plain track is followed 600 m further, up to the first junction. If it runs into the limit of another end of the same station, it becomes a station track, and the station tracks and limits are worked out again (at most 20 times).
 
 ## Posts

@@ -9,14 +9,6 @@ const crossingReach = 1.5;
 const crossingMinSine = 0.1;
 /** Meters of height difference up to which two tracks that cross are on the same level */
 const crossingHeight = 3;
-/** Meters a circuit end may move to line up with the end on a parallel track, and the same for tracks of yards */
-const alignDistance = 25;
-const alignYardDistance = 5;
-/** Meters between the middles of two tracks, and degrees between their ways, up to which they run parallel */
-const parallelDistance = 10;
-const parallelAngle = 15;
-/** Meters of a circuit that has to be left on a track when its end moves */
-const alignMinPiece = 5;
 /** Meters under which a circuit on a plain track is too short, and is merged with a nearby circuit */
 const minStraightLength = 10;
 /** Meters from the middle of a track to the edge of the area a train takes: half of the train width setting (see options.js) */
@@ -59,19 +51,9 @@ const clearanceMargin = 1;
  * 8. A circuit on a plain track (a straight circuit) shorter than 10 m is merged with a circuit next to it, the shorter one of its neighbours
  *    (a switch circuit too), the shortest straight circuit first. The merged circuit adds the lengths; if it is a plain track circuit still
  *    and under 10 m, it goes on. Neighbours are circuits that follow each other on a track, or that have a track end at the same point.
- * 9. (Switched off, the call in evaluate is commented out.) Align the ends on parallel tracks. Tracks run parallel where they are less than 10 m apart and within 15 degrees of each other's way.
- *    An end that is the start of a switch circuit on a plain track, or a cut between two parts of a split circuit (a free cut, but never
- *    the cut of a shunting limit), may move at most 25 m (5 m when a yard track is involved) towards an end on the parallel track:
- *    a) a free cut and a switch circuit end move towards each other (the cut along its track, the switch circuit grows over the plain track
- *    after it), each by up to the limit, so ends up to twice the limit apart line up; a cut past the switch circuit end moves alone,
- *    b) a switch circuit end grows over the plain track after it towards a switch circuit end that is further on, never the other way round,
- *    c) two free cuts meet half way, each moving by up to the limit. At least 5 m of a circuit is left.
- *    The end of a switch circuit is where it ends on the plain track, also after it has grown by rule 3.
- *    Tracks of one yard line up along the whole yard, not only with the track next to them: the ends are compared on the line across
- *    the track, whatever the distance between the tracks.
  * Turntables are in no circuit.
  * @param {Array} railTracks
- * @param {Object} [stationMap] Result of StationMap.evaluate: its yards decide which tracks line up along a yard, its shunting limit signs cut circuits
+ * @param {Object} [stationMap] Result of StationMap.evaluate: its shunting limit signs cut circuits
  * @returns {Map} railTrack -> [{from, to, circuit}]: the circuits on it, meters from the start of the track, circuit is a number
  */
 /**
@@ -541,8 +523,6 @@ export function evaluate(railTracks, stationMap = null){
         if(found.length) piece.overlaps = found;
         else delete piece.overlaps;
     }
-    // Rule 9 (parallel alignment) is switched off for now
-    // alignEnds(result, tracks, straight, key, stationMap, limitCuts);
     return result;
 }
 
@@ -595,228 +575,4 @@ function mergeShortStraights(result, lengths, straight, key){
         mergedInto.set(shortest, target);
     }
     for(const pieces of result.values()) for(const piece of pieces) piece.circuit = root(piece.circuit);
-}
-
-/**
- * Rule 9: lines up circuit ends on parallel tracks, in place.
- */
-function alignEnds(result, tracks, straight, key, stationMap, limitCuts){
-    const step = 2;
-    const cell = parallelDistance;
-    const minCos = Math.cos(parallelAngle*Math.PI/180);
-    const trackLength = railTrack => railTrack.curves.reduce((sum, curve) => sum + curve.length, 0);
-    // Points along every track with the way it goes
-    const samples = new Map();
-    const grid = new Map();
-    for(const railTrack of result.keys()){
-        const points = [];
-        let offset = 0;
-        for(const curve of railTrack.curves){
-            const count = Math.max(2, Math.ceil(curve.length/step));
-            for(let i=(points.length ? 1 : 0); i<=count; i++){
-                const p = Bezier.evaluatePoint(curve.start, curve.h1, curve.h2, curve.end, i/count);
-                points.push({x: p.x, z: p.z, s: offset + curve.length*i/count});
-            }
-            offset += curve.length;
-        }
-        points.forEach((point, i) => {
-            const a = points[Math.max(0, i-1)], b = points[Math.min(points.length-1, i+1)];
-            const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-            point.dx = (b.x - a.x)/length;
-            point.dz = (b.z - a.z)/length;
-            point.railTrack = railTrack;
-            const k = Math.floor(point.x/cell) + '|' + Math.floor(point.z/cell);
-            (grid.get(k) ?? grid.set(k, []).get(k)).push(point);
-        });
-        samples.set(railTrack, points);
-    }
-    const sampleAt = (railTrack, s) => {
-        const points = samples.get(railTrack);
-        let best = points[0];
-        for(const point of points) if(Math.abs(point.s - s) < Math.abs(best.s - s)) best = point;
-        return best;
-    };
-    /** The yard a track belongs to by its name, tracks of one yard line up along all of the yard and not only with the next one */
-    // The yards of the station map, with all their tracks (unnamed and grown ones too), or by the names of the tracks without it
-    const yardIds = new Map();
-    for(const yard of stationMap?.yards ?? []) for(const railTrack of yard.tracks) yardIds.set(railTrack, yard.id);
-    const yardOf = railTrack => yardIds.get(railTrack) ?? (!stationMap && railTrack.isYard && railTrack.yardStation && railTrack.yardName ? railTrack.yardStation + '|' + railTrack.yardName : null);
-    const yardTracks = new Map();
-    for(const railTrack of result.keys()){
-        const yard = yardOf(railTrack);
-        if(yard) (yardTracks.get(yard) ?? yardTracks.set(yard, []).get(yard)).push(railTrack);
-    }
-    /** The point of `railTrack` that is on the line across the given point, going parallel to it, or null: for tracks of one yard */
-    const projectAcross = (railTrack, from) => {
-        let best = null, bestAcross = Infinity;
-        for(const point of samples.get(railTrack)){
-            if(Math.abs(point.dx*from.dx + point.dz*from.dz) < minCos) continue;
-            const across = Math.abs((point.x - from.x)*from.dx + (point.z - from.z)*from.dz);
-            if(across < bestAcross){
-                best = point;
-                bestAcross = across;
-            }
-        }
-        return best;
-    };
-    /** The point of `railTrack` next to the given point that runs parallel to it, or null */
-    const project = (railTrack, from) => {
-        const yard = yardOf(railTrack);
-        if(yard && yard == yardOf(from.railTrack)) return projectAcross(railTrack, from);
-        let best = null, bestDistance = Infinity;
-        const cx = Math.floor(from.x/cell), cz = Math.floor(from.z/cell);
-        for(let x=cx-1; x<=cx+1; x++) for(let z=cz-1; z<=cz+1; z++){
-            for(const point of grid.get(x + '|' + z) ?? []){
-                if(point.railTrack != railTrack) continue;
-                const distance = Math.hypot(point.x - from.x, point.z - from.z);
-                if(distance > parallelDistance || distance >= bestDistance) continue;
-                if(Math.abs(point.dx*from.dx + point.dz*from.dz) < minCos) continue;
-                best = point;
-                bestDistance = distance;
-            }
-        }
-        return best;
-    };
-    const neighbouring = from => {
-        const found = new Set(yardTracks.get(yardOf(from.railTrack)) ?? []);
-        found.delete(from.railTrack);
-        const cx = Math.floor(from.x/cell), cz = Math.floor(from.z/cell);
-        for(let x=cx-1; x<=cx+1; x++) for(let z=cz-1; z<=cz+1; z++) for(const point of grid.get(x + '|' + z) ?? []) if(point.railTrack != from.railTrack) found.add(point.railTrack);
-        return found;
-    };
-
-    // The ends that can be aligned: free cuts, and the ends of switch circuits on plain tracks
-    const atPoint = new Map();
-    for(const railTrack of tracks){
-        if(!result.has(railTrack)) continue;
-        for(const point of [key(railTrack.curves[0].start), key(railTrack.curves[railTrack.curves.length-1].end)]) (atPoint.get(point) ?? atPoint.set(point, []).get(point)).push(railTrack);
-    }
-    const frees = [];
-    const switchEnds = [];
-    const switchCircuits = new Set();
-    for(const [railTrack, pieces] of result) if(railTrack.isJunction) for(const piece of pieces) switchCircuits.add(piece.circuit);
-    for(const [railTrack, pieces] of result){
-        if(railTrack.isJunction) continue;
-        const length = trackLength(railTrack);
-        for(let i=0; i<pieces.length-1; i++){
-            const p = pieces[i], q = pieces[i+1];
-            if(q.from - p.to >= 0.01 || p.circuit == q.circuit) continue;
-            if(straight.has(p.circuit) && straight.has(q.circuit)){
-                if(!(limitCuts.get(railTrack) ?? []).some(cut => Math.abs(cut - p.to) < 0.01)) frees.push({railTrack, p, q});
-            // A switch circuit that has grown over the plain track: its end is where the growth ends
-            }else if(switchCircuits.has(p.circuit) && straight.has(q.circuit)){
-                switchEnds.push({railTrack, circuit: p.circuit, boundary: p.to, up: true, p, q, length});
-            }else if(switchCircuits.has(q.circuit) && straight.has(p.circuit)){
-                switchEnds.push({railTrack, circuit: q.circuit, boundary: q.from, up: false, p, q, length});
-            }
-        }
-        // A switch circuit that ends where the plain track starts or ends
-        [0, 1].forEach(side => {
-            const piece = side == 0 ? pieces[0] : pieces[pieces.length-1];
-            if(side == 0 ? piece.from > 0.01 : piece.to < length - 0.01) return;
-            if(!straight.has(piece.circuit)) return;
-            const point = key(side == 0 ? railTrack.curves[0].start : railTrack.curves[railTrack.curves.length-1].end);
-            const junction = (atPoint.get(point) ?? []).find(other => other.isJunction);
-            if(!junction) return;
-            const circuit = result.get(junction)[0].circuit;
-            if(circuit == piece.circuit) return;
-            switchEnds.push({railTrack, circuit, boundary: side == 0 ? 0 : length, up: side == 0, p: null, q: null, length, atEnd: true});
-        });
-    }
-    const limitFor = (a, b) => a.isYard || b.isYard ? alignYardDistance : alignDistance;
-    const freeAt = free => free.p.to;
-    const freeSample = free => sampleAt(free.railTrack, freeAt(free));
-    const switchSample = end => sampleAt(end.railTrack, end.boundary);
-    /** Meters the switch circuit end would grow to get to `position` along its track, negative when that is back where it came from */
-    const growBy = (end, position) => end.up ? position - end.boundary : end.boundary - position;
-    const moved = new Set();
-
-    const grown = new Set();
-    /** Moves the end of a switch circuit over the plain track to `target` (meters along the track), when at least alignMinPiece is left of the plain circuit */
-    const grow = (end, target) => {
-        if(end.atEnd){
-            const pieces = result.get(end.railTrack);
-            if(end.up && pieces[0].to - target >= alignMinPiece){
-                pieces[0].from = target;
-                pieces.unshift({from: 0, to: target, circuit: end.circuit});
-                return true;
-            }
-            if(!end.up && target - pieces[pieces.length-1].from >= alignMinPiece){
-                pieces[pieces.length-1].to = target;
-                pieces.push({from: target, to: end.length, circuit: end.circuit});
-                return true;
-            }
-            return false;
-        }
-        if(end.up ? end.q.to - target < alignMinPiece : target - end.p.from < alignMinPiece) return false;
-        end.p.to = end.q.from = target;
-        return true;
-    };
-
-    // a) A free cut and the switch circuit end on the parallel track move towards each other, each by up to the limit:
-    // the cut moves along its track, the switch circuit grows over the plain track after it. When the cut is past the switch circuit end
-    // (where the circuit can not grow towards it) only the cut moves, up to the limit
-    for(const free of frees){
-        const here = freeSample(free);
-        let best = null;
-        for(const other of switchEnds){
-            if(other.railTrack == free.railTrack || grown.has(other) || !neighbouring(here).has(other.railTrack)) continue;
-            const across = project(free.railTrack, switchSample(other));
-            const back = project(other.railTrack, here);
-            if(!across || !back) continue;
-            const limit = limitFor(free.railTrack, other.railTrack);
-            const gap = across.s - freeAt(free); // signed, along the track of the cut
-            const both = growBy(other, back.s) >= 0.5; // the cut is beyond the switch circuit end, the circuit can grow towards it
-            if(Math.abs(gap) > (both ? 2*limit : limit)) continue;
-            if(best == null || Math.abs(gap) < Math.abs(best.gap)) best = {gap, other, both};
-        }
-        if(!best) continue;
-        const to = freeAt(free) + (best.both ? best.gap/2 : best.gap);
-        if(to - free.p.from < alignMinPiece || free.q.to - to < alignMinPiece) continue;
-        if(best.both){
-            const target = best.other.boundary + (best.other.up ? 1 : -1)*Math.abs(best.gap)/2;
-            if(!grow(best.other, target)) continue;
-            grown.add(best.other);
-        }
-        free.p.to = free.q.from = to;
-        moved.add(free);
-    }
-    // b) A switch circuit end grows over the plain track after it, up to the switch circuit end on the parallel track that is further on
-    for(const end of switchEnds){
-        if(grown.has(end)) continue;
-        const here = switchSample(end);
-        let best = null;
-        for(const other of switchEnds){
-            if(other.railTrack == end.railTrack || grown.has(other) || !neighbouring(here).has(other.railTrack)) continue;
-            const there = project(end.railTrack, switchSample(other));
-            if(!there) continue;
-            const by = growBy(end, there.s);
-            if(by < 0.5 || by > limitFor(end.railTrack, other.railTrack)) continue;
-            if(best == null || by < best) best = by;
-        }
-        if(best != null && grow(end, end.boundary + (end.up ? 1 : -1)*best)) grown.add(end);
-    }
-    // c) Two free cuts on parallel tracks move towards each other and meet half way, each by up to the limit
-    for(const free of frees){
-        if(moved.has(free)) continue;
-        const here = freeSample(free);
-        for(const other of frees){
-            if(other == free || moved.has(other) || other.railTrack == free.railTrack || !neighbouring(here).has(other.railTrack)) continue;
-            const there = project(other.railTrack, here);
-            const back = project(free.railTrack, freeSample(other));
-            if(!there || !back) continue;
-            const limit = limitFor(free.railTrack, other.railTrack);
-            const gapOther = there.s - freeAt(other), gapFree = back.s - freeAt(free); // signed, along each own track
-            if(Math.abs(gapOther) > 2*limit || Math.abs(gapFree) > 2*limit) continue;
-            const toOther = freeAt(other) + gapOther/2, toFree = freeAt(free) + gapFree/2;
-            if(toOther - other.p.from < alignMinPiece || other.q.to - toOther < alignMinPiece) continue;
-            if(toFree - free.p.from < alignMinPiece || free.q.to - toFree < alignMinPiece) continue;
-            other.p.to = other.q.from = toOther;
-            free.p.to = free.q.from = toFree;
-            moved.add(other);
-            moved.add(free);
-            break;
-        }
-    }
-    for(const pieces of result.values()) pieces.sort((x, y) => x.from - y.from);
 }

@@ -54,10 +54,6 @@ A plain circuit under 10 m is merged into its shortest neighbour (which may be a
 
 For this rule, the length of a switch circuit is the shorter of its through and diverging tracks, and of a crossing its shortest segment.
 
-### Switched off: aligning ends on parallel tracks
-
-The code also has a rule that lines up circuit ends on parallel tracks (`alignEnds`). Its call is commented out, so it has no effect.
-
 ## Overlaps
 
 For each grown piece, the code notes which pieces of other circuits its area overlaps (middle lines closer than a train width, near the same height). The tooltip in the "Signal circuits random" color mode shows them. No placement rule uses them yet.

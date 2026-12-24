@@ -2,130 +2,125 @@
 
 Stage 3 of the [signal logic](Home#the-signal-pipeline), in `js/signalplacement.js`. Distances are in meters. The values named here are [settings](Settings).
 
+The rules are grouped by [track category](Track-categories): first inside stations, then outside. Moving and merging signals comes after that.
+
 ## Common rules
 
 - Every signal is **for trains going one way**. It stands 2.1 m to the right of the track, as those trains see it (the D1 sign is the exception).
-- Signals are placed in the order below. Later ones can see earlier ones.
-
-| Order | What | Where |
-|---|---|---|
-| 1 | [Z1 and D1 signs](#1-z1-and-d1-signs) | Dead ends and abandoned tracks |
-| 2 | [W5 signs](#2-w5-signs) | Ends of shunting limits |
-| 3 | [Entry signals and repeaters](#3-entry-signals) | Into stations and posts |
-| 4 | [Distant and ABS signals](#4-distant-and-abs-signals) | Mainline between entry signals |
-| 5 | [Exit signals](#5-exit-signals) | Spurs, posts, yards |
-| 6 | [Big shunting signals](#6-big-shunting-signals) | Yard and service tracks |
-| 7 | [Small shunting and dwarf exit signals](#7-small-shunting-and-dwarf-exit-signals) | Switches and crossings in stations |
-
-Terms used below:
-
 - **Plain run:** the unbroken stretch of plain circuits, over plain tracks joined end to end, up to a switch, a crossing or what grew from them.
 - **Looks at a dead end:** every way ahead of the signal, through switches too, ends at a track end that touches nothing. A way that loops or runs over more than 40 tracks does not count.
 - **Back-off:** exit and shunting signals placed at the end of a circuit stand 1 m back from it, so they are clear of the switch.
+- Entry and exit signals are drawn without speed bars for now.
+- **Run order:** the code places Z1 and D1, W5, entry and repeater, distant and ABS, exit (spurs, posts, yards), big shunting, and last small shunting and dwarf exit signals. This matters where a rule checks for signals already there.
 
-## 1. Z1 and D1 signs
+### Exit and big shunting signals on yard tracks
 
-- **Z1 (buffer stop):** at every dead end of a plain track, for trains arriving there. Not on tracks that connect to a turntable.
-- **D1 (track closed):** at every end of an abandoned track that touches a track which is not abandoned, for trains about to enter it. It stands in the middle of the track. The through and diverging tracks of one switch sharing the end get one sign.
+1. Take the longest stretch of plain circuits on the track.
+2. Follow the way from it in both directions to the first junction or crossing.
+3. The signal stands there, for trains leaving.
+4. There is none at a dead end, inside a shunting limit, or where it would look at a dead end.
 
-## 2. W5 signs
+### Small shunting and dwarf exit signals in stations
 
-One at the end of every [shunting limit](Track-categories#shunting-limits), for trains leaving the station.
+"Station" here means yard, extra yard, service and station tracks.
 
-## 3. Entry signals
+1. A candidate stands on every plain station track, before each station switch at its ends.
+2. A candidate stands before each crossing on the track, both ways.
+3. It is dropped when the plain run behind it is shorter than the shunting block length (a locomotive does not fit).
+4. It is dropped when an entry, exit or shunting signal for the same way is already there: within 5 m on the same track, or on the plain run behind it within the shunting block length.
 
-### Candidates
+# Inside station
 
-- Opposite every W5, for trains heading into the station.
-- At every entry of a post: where a mainline plain track meets the post, at the end of its last plain circuit, for trains heading into the post.
+## Signal placement on yard tracks
 
-### Fitting a block before the signal
+1. **Exit signals** on tracks with usage `I`, `O` or `LP`, and also `S` and `SP` if "Place exit signals on storage tracks" is on. See [yard track signals](#exit-and-big-shunting-signals-on-yard-tracks).
+2. Of the passthrough tracks (designation `--`), only the longest one of each yard gets exit signals.
+3. **Big shunting signals** on the other tracks with a yard name and siding number, placed the same way.
+4. **Small shunting signals** before switches and crossings. See [station candidates](#small-shunting-and-dwarf-exit-signals-in-stations). Yard tracks never get dwarf exit signals.
 
-1. The plain run before the signal is measured. If it is at least the minimal block length, or ends at a dead end, the signal stays.
-2. Otherwise the signal moves back behind the junction, to the start of the first plain circuit there. A switch entered at its toe leads to both heels, so each gets a signal. A switch entered at a heel leads to its toe only.
-3. This repeats, past at most 6 switches.
-4. If the way reaches a station, post or spur (any category), no signal is placed that way.
+## Signal placement on extra yard tracks
 
-### Removing duplicates
+These are the `A` yard tracks.
+
+1. **Exit signals** by usage, the same as on yard tracks.
+2. **Big shunting signals** on the other tracks with a yard name and siding number.
+3. Where a whole train (the shunting limit length) fits on the plain run behind such a big shunting signal, it is an **exit signal** instead.
+4. **Small shunting signals** before switches and crossings. Never dwarf exit signals.
+
+## Signal placement on service tracks
+
+1. **Big shunting signals** at each exit: where a plain service track meets a track that is not a service track (turntables do not count), for trains leaving. None looking at a dead end.
+2. **Small shunting signals** before switches and crossings.
+3. Where a whole train fits on the plain run behind such a signal, it is a **dwarf exit signal** instead.
+
+## Signal placement on shunting limits
+
+1. A **W5 sign** stands at the end of every [shunting limit](Track-categories#shunting-limits), for trains leaving the station.
+2. An **entry signal** candidate stands opposite every W5, for trains heading into the station.
+3. No exit signal of a spur or yard track, and no big shunting signal of a yard track, stands inside a shunting limit.
+
+## Signal placement on other station tracks
+
+1. **Exit signals** on passthrough tracks (designation `--`): only the longest one of each station, counted together with the passthrough extra yard tracks.
+2. **Small shunting signals** before switches and crossings.
+3. Where a whole train fits on the plain run behind such a signal, it is a **dwarf exit signal** instead.
+
+# Outside station
+
+## Signal placement on posts
+
+1. An **entry signal** candidate stands at every entry of a post: where a mainline plain track meets the post, at the end of its last plain circuit, for trains heading into the post.
+2. **Exit signal** candidates on the plain tracks of the post stand before every switch.
+3. More candidates stand before every shunting limit, for trains about to enter it.
+4. An exit candidate is dropped when it is inside a shunting limit (those before a limit are on its edge on purpose) or looks at a dead end.
+5. It is dropped when a whole train does not fit on the plain run behind it.
+6. It is dropped when another post exit signal for the same way stands on that run. Candidates before switches are decided first.
+
+## Signal placement on mainline
+
+1. **Distant and ABS signals** go on a track that carries **both** its entry signals, one for each way of travel. The **road** is the stretch between them, and its **blocks** are its plain circuits.
+
+   | Blocks | Placed |
+   |---|---|
+   | 0 or 1 | Nothing |
+   | 2 | A distant signal for each way, at the border between the blocks |
+   | 3 or more | An ABS signal for each way at every border between blocks. The last one before the entry signal has the state "Last (W18)" |
+
+2. **Station entries:** a **small shunting signal** stands before the first station switch, on a track outside the station that ends at it. This covers any such track except spurs and abandoned tracks. The two drop checks of [station candidates](#small-shunting-and-dwarf-exit-signals-in-stations) apply.
+
+## Signal placement on spurs
+
+1. An **exit signal** stands where a spur's plain track meets a track that is not a spur: at the end of its last plain circuit there, for trains leaving the spur.
+2. None stands inside a shunting limit or looking at a dead end.
+3. A **Z1 sign** (buffer stop) stands at every dead end of a plain track, for trains arriving there. This applies to dead ends of every category, not only spurs, except tracks that connect to a turntable.
+
+## Signal placement on abandoned
+
+1. A **D1 sign** (track closed) stands at every end of an abandoned track that touches a track which is not abandoned, for trains about to enter it.
+2. It stands in the middle of the track.
+3. The through and diverging tracks of one switch sharing the end get one sign.
+
+# Signal movement and merging
+
+## Moving entry signals
+
+1. The plain run before an entry signal candidate is measured. If it is at least the minimal block length, or ends at a dead end, the signal stays.
+2. Otherwise the signal moves back behind the junction, to the start of the first plain circuit there.
+3. A switch entered at its toe leads to both heels, so each gets a signal. A switch entered at a heel leads to its toe only.
+4. This repeats, past at most 6 switches.
+5. If the way reaches a station, post or spur (any category), no signal is placed that way.
+
+## Merging and dropping entry signals
 
 Signals that did not move are placed first. A later signal for the same way of travel is dropped when another one:
 
-- is within 5 m on the same track, or within 1 m on any track, or
-- stands on the plain run before it, within the minimal block length.
+1. is within 5 m on the same track, or within 1 m on any track, or
+2. stands on the plain run before it, within the minimal block length.
 
-Entry signals are drawn without speed bars for now.
+## Repeater signals
 
-### Repeater signals
+These are placed once the entry signals are in their final places.
 
 1. Repeater I goes the repeater distance (100 m) before the entry signal, only if there is that much plain track with no switch.
 2. It is placed only when the signal **can not be seen** from the visibility range (300 m) before it, or from the far end of the plain track if a switch comes sooner: the angle between the signal's normal and the line to that point is more than the visibility angle (15°).
 3. Repeater II is placed the same way before repeater I, and III before II, up to the repeater count.
-
-## 4. Distant and ABS signals
-
-These go on a mainline track that carries **both** its entry signals, one for each way of travel. The **road** is the stretch between them, and its **blocks** are its plain circuits.
-
-| Blocks | Placed |
-|---|---|
-| 0 or 1 | Nothing |
-| 2 | A distant signal for each way, at the border between the blocks |
-| 3 or more | An ABS signal for each way at every border between blocks. The last one before the entry signal has the state "Last (W18)" |
-
-## 5. Exit signals
-
-All exit signals are drawn without speed bars for now.
-
-### Spurs
-
-At each end where a spur's plain track meets a track that is not a spur: at the end of its last plain circuit there, for trains leaving the spur. None inside a shunting limit or looking at a dead end.
-
-### Posts
-
-On the plain tracks of a post, candidates stand before every switch, and before every shunting limit (for trains about to enter it). A candidate is kept only if:
-
-1. it is not inside a shunting limit (those before a limit are on its edge on purpose),
-2. it does not look at a dead end,
-3. a whole train (the shunting limit length) fits on the plain run behind it,
-4. no other post exit signal for the same way stands on that run. Candidates before switches are decided first.
-
-### Yards
-
-These tracks get exit signals:
-
-- yard and extra yard tracks with usage `I`, `O` or `LP`,
-- the same with usage `S` or `SP`, if "Place exit signals on storage tracks" is on,
-- of the passthrough tracks (designation `--`), only the longest one of each yard (for those outside a yard, of each station).
-
-From the longest stretch of plain circuits on the track, the way is followed in both directions to the first junction or crossing. The signal stands there, for trains leaving. None at a dead end, inside a shunting limit, or looking at a dead end.
-
-## 6. Big shunting signals
-
-### Named yard tracks
-
-Tracks with a yard name and siding number (yard or extra yard) that do **not** get exit signals get big shunting signals, placed exactly like yard exit signals.
-
-On extra yard (`A`) tracks, if a whole train fits on the plain run behind the signal, it is an exit signal instead.
-
-### Service tracks
-
-At each end where a plain service track meets a track that is not a service track (turntables do not count), for trains leaving. None looking at a dead end.
-
-## 7. Small shunting and dwarf exit signals
-
-"Station" here means yard, extra yard, service and station tracks. Spurs get none.
-
-### Candidates
-
-- **Inside stations:** on every plain station track, before each station switch at its ends, and before each crossing on it (both ways).
-- **Station entries:** on a track outside the station (not a spur or abandoned), before the first station switch.
-
-### Checks
-
-A candidate is dropped when:
-
-- the plain run behind it is shorter than the shunting block length (a locomotive does not fit), or
-- an entry, exit or shunting signal for the same way is already there: within 5 m on the same track, or on the plain run behind it within the shunting block length.
-
-### Which signal
-
-It is a **dwarf exit signal** when it is inside a station but not on a yard or extra yard track, and a whole train fits on the plain run behind it. Otherwise it is a **small shunting signal**. Station entries are always small shunting signals.
