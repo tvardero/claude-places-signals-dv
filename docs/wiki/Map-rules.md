@@ -24,14 +24,14 @@ Siding usage codes (the last part of a siding name):
 
 | Code | Usage |
 |---|---|
-| I | Inbound |
-| O | Outbound |
-| L | Loading |
-| P | Locomotive parking |
-| S | Car storage |
-| LP | Passenger transfer |
-| SP | Passenger car storage |
-| D | Service and repair |
+| `I` | Inbound |
+| `O` | Outbound |
+| `L` | Loading |
+| `P` | Locomotive parking |
+| `S` | Car storage |
+| `LP` | Passenger transfer |
+| `SP` | Passenger car storage |
+| `D` | Service and repair |
 
 ## Color modes
 

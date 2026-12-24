@@ -12,10 +12,10 @@ Each track is in at most one category. They are claimed in this order:
 
 | Order | Category | In short |
 |---|---|---|
-| 1 | Abandoned | Yards named "Abandoned" and what hangs on them |
-| 2 | Service | Turntables, parking, repair, M and T yards |
+| 1 | Abandoned | Yards named `Abandoned` and what hangs on them |
+| 2 | Service | Turntables, parking, repair, `M` and `T*` yards |
 | 3 | Yards | Numbered yard tracks and what connects them |
-| 4 | Extra yard | A yard tracks |
+| 4 | Extra yard | `A` yard tracks |
 | 5 | Station | Everything else inside station limits |
 | 6 | Spur | Dead ends outside stations |
 | 7 | Post | Junction areas on the mainline too small for a block |
@@ -24,7 +24,7 @@ What is left is **mainline**.
 
 ## Abandoned
 
-1. Seeds: tracks of the yards named "Abandoned".
+1. Seeds: tracks of the yards named `Abandoned`.
 2. A switch joins when the track at its toe is abandoned, or the tracks at both heels are.
 3. A plain track joins when both its ends touch abandoned tracks.
 4. Rules 2 and 3 repeat until nothing changes.
@@ -34,11 +34,11 @@ Turntables and named tracks of other yards are never taken.
 ## Service
 
 1. Seeds:
-   - turntables, and the tracks that end on a turntable's circle (within 0.1 m), except A yard tracks,
+   - turntables, and the tracks that end on a turntable's circle (within 0.1 m), except `A` yard tracks,
    - parking tracks (usage or designation starting with `P`),
    - usage `D` tracks,
    - `M` yard tracks and yards whose name starts with `T`,
-   - the spur at Iron Mine East (hardcoded: the first track named "Road 3").
+   - the spur at Iron Mine East (hardcoded: the first track named `Road 3`).
 2. Each end of a track of the category grows along plain track up to the next junction. A run longer than 600 m is not added at all.
 3. A switch joins when both its heels touch the category.
 4. Rules 2 and 3 repeat until 3 adds nothing.
@@ -49,7 +49,7 @@ Turntables, named yard tracks and claimed tracks are never added by growth.
 
 Yards are grouped by station and yard name.
 
-1. Seeds: tracks with a yard name, except the yards `A`, `M`, `T*`, "Abandoned", parking tracks, and tracks already claimed.
+1. Seeds: tracks with a yard name, except the yards `A`, `M`, `T*`, `Abandoned`, parking tracks, and tracks already claimed.
 2. Each end grows along plain track up to the next junction, never into another station's tracks or named tracks. A run longer than 600 m is not added at all.
 3. A switch becomes part of a yard when one of these holds:
    - **a)** its toe and one heel touch the same yard,
