@@ -12,7 +12,7 @@ import {shuntingLimitDistance, minBlockLength, maxBlockLength} from './options.j
 /** Meters of plain track all the steps of rule 3d may walk over together */
 const maxYardSwitchTravel = 200;
 
-/** How many switches deep rule 3d looks, from the exit of a switch on */
+/** How many switches deep rule 3d looks, from the heel of a switch on */
 const maxYardSwitchDepth = 3;
 
 /** Meters of plain track an end of a yard, service or extra yard may grow over to the next junction, a longer run is not grown at all */
@@ -35,7 +35,7 @@ const maxGrowLength = 600;
  * - spurTracks: dead end tracks outside of stations (not in any category above) and the switches between two spurs, nothing else touches them: no posts
  * - serviceTracks: turntables and their connections, parking (usage P*) and D usage yard tracks, M and T* yard tracks, and what grows from them (see growCategory)
  * - extraYardTracks: A yard tracks, and what grows from them like service does, shrunk back to the first junction like yards (see growCategory)
- * - stationTracks: every other track inside station limits ([#] and [Y]), and every junction with a leg on them
+ * - stationTracks: every other track inside station limits ([#] and [Y]), and every junction with a toe or heel on them
  * - shuntingLimitSigns: where every shunting limit ends. shuntingLimitRanges: track -> [{from, to}], the meters of the track inside a limit
  * - postTracks: empty here, posts need the circuits: they are found by evaluatePostTracks, after SignalCircuits.evaluate
  * @param {Array} railTracks
@@ -125,7 +125,7 @@ export function deadEndTracks(railTracks){
 /**
  * Spurs, from their seeds (the unclaimed dead end tracks):
  * 2. A spur grows along plain track up to the next junction.
- * 3. A switch is a spur when a) its entry (the stem) touches a spur, or b) both of its exits (the far ends of the through and
+ * 3. A switch is a spur when a) its toe touches a spur, or b) both of its heels (the far ends of the through and
  *    diverging tracks) touch spurs.
  * 4. A plain track with both ends touching spurs is a spur, however long.
  * 5. 2, 3 and 4 repeat until 3 produces nothing.
@@ -143,7 +143,7 @@ function growSpurs(railTracks, seeds, claimed){
         for(let key of keys) (touching[key] ??= []).push(railTrack);
     }
     const otherEnd = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
-    // Switches: junction tracks sharing a stem. The entry is the stem, the exits are the far ends of the tracks.
+    // Switches: junction tracks sharing a toe. The toe (`stem`) is the shared end, the heels (`exits`) are the far ends of the tracks.
     const switches = [];
     const inSwitch = new Set();
     for(let key in touching){
@@ -223,11 +223,11 @@ const trackLength = railTrack => railTrack.curves.reduce((sum, curve) => sum + c
  * Service and extra yard tracks both grow from their seeds like this:
  * 1. Every end of a track of the category grows along plain track up to the next junction, if that run is at most
  *    maxGrowLength meters, a longer one is not added at all. Tracks in `taken`, turntables and named yard tracks are never added.
- * 2. A switch becomes part of the category when both of its exits (the far ends of the through and diverging tracks) touch it.
+ * 2. A switch becomes part of the category when both of its heels (the far ends of the through and diverging tracks) touch it.
  * 1 and 2 repeat until 2 adds nothing.
  * 3. With `shrink` (extra yards, like yard rule 6): a track of the category that is not a seed and has an end that touches no other
  *    track of the category is a loose end. From it, the plain tracks that are not seeds, up to the first switch or seed, leave the
- *    category again. The switch and its branches stay.
+ *    category again. The switch stays, with both its tracks.
  * @param {boolean} [shrink] Whether rule 3 is done
  * @returns {Array} The seed tracks and everything grown from them
  */
@@ -370,7 +370,7 @@ function evaluateStationTracks(railTracks, trackGroups, taken, abandoned = new S
     }
     const otherEnd = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
 
-    // Switches: junction tracks sharing a stem. The legs are the stem and the far end of each track.
+    // Switches: junction tracks sharing a toe. The `legs` are the toe and the two heels.
     const switches = [];
     const inSwitch = new Set();
     for(let key in touching){
@@ -479,8 +479,8 @@ const shuntingLimitSearchDistance = 600;
  * Shunting limits.
  * 1. Seeds: the unclaimed tracks that touch a station track (any category) are where the limits start.
  * 2. A limit grows from a seed over unclaimed tracks and unclaimed junctions only (not station tracks, turntables, spurs or abandoned tracks):
- *    - a junction passed from one of its exits is only passed toward its entry,
- *    - a junction passed from its entry is passed through all of its exits, separately.
+ *    - a junction entered at a heel is only passed toward its toe,
+ *    - a junction entered at its toe is passed to each of its heels, separately.
  *    It also never steps to a point closer to the station along the track than the one it is on.
  * 3. The growth stops shuntingLimitDistance meters from the station track, or in the middle between the station and the nearest end of another station (limits of two stations do not overlap). A track section is only partly inside the limit when
  *    the limit falls in the middle of it, that part is given as a range in meters along the curve, the tracks themselves are not split.
@@ -589,7 +589,7 @@ function evaluateShuntingLimits(railTracks, stationTracks, stationNameOf, spurTr
             const {key, left, from} = queue[i];
             if(best[key] != null && best[key] >= left) continue;
             best[key] = left;
-            // Coming into a switch from a leg we are at its stem, and can not go out the other leg without reversing
+            // Coming into a switch from a heel we are at its toe, and can not go out to the other heel without reversing
             const cameThroughSwitch = from != null && from.isJunction && touching[key].some(other => other != from && other.isJunction);
             for(let railTrack of touching[key]){
                 if(!walkable(railTrack)) continue;
@@ -776,7 +776,7 @@ function circuitRoadLength(circuits){
  * 3. Only unused mainline track is used: nothing that a station category or a spur has.
  * 4. A track that is not a post, with both of its ends on the same post, is part of that post.
  * 5. Ungrow: a post end that touches no other post track is a loose end. From a loose end, the plain tracks up to the first switch
- *    are not post. The switch and its branches stay.
+ *    are not post. The switch stays, with both its tracks.
  * @param {Set} claimed Every track of the yards, service, extra yard, station tracks and spurs
  * @param {Map} circuits The result of SignalCircuits.evaluate
  * @returns {{postTracks: Array}} Whole tracks
@@ -796,7 +796,7 @@ function evaluatePosts(railTracks, claimed, circuits){
     }
     const unused = railTrack => !claimed.has(railTrack) && !railTrack.isTurntable && !railTrack.isYard;
 
-    // Junction tracks that share a stem form a switch, which is taken whole or not at all
+    // Junction tracks that share a toe form a switch, which is taken whole or not at all
     const switchOf = new Map();
     for(let key in touching){
         const tracks = touching[key].filter(railTrack => railTrack.isJunction && !switchOf.has(railTrack));
@@ -857,7 +857,7 @@ function evaluatePosts(railTracks, claimed, circuits){
         }
     }
     // 5. Ungrow: from a loose end, a post end that touches no other post track, the plain tracks up to the first switch are not post.
-    // The switch and its branches stay.
+    // The switch stays, with both its tracks.
     const otherEnd = (railTrack, key) => trackKeys.get(railTrack).find(k => k != key) ?? key;
     const removable = railTrack => posts.has(railTrack) && !railTrack.isJunction;
     const unclaim = new Set();
@@ -886,8 +886,8 @@ function evaluatePosts(railTracks, claimed, circuits){
  * Abandoned tracks.
  * 1. Tracks of the abandoned yards are the seeds.
  * 2. A switch is abandoned as a whole (its through and diverging tracks) when
- *    a) the track touching its stem (the entry) is abandoned, or
- *    b) the tracks touching the far ends of both exit branches are abandoned.
+ *    a) the track touching its toe is abandoned, or
+ *    b) the tracks touching both of its heels are abandoned.
  * 3. A plain track with both of its ends touching abandoned tracks is abandoned.
  * 2 and 3 repeat until nothing changes. Nothing else is abandoned.
  * Named yard tracks of other yards and turntables are never taken.
@@ -963,20 +963,20 @@ function collectYards(trackGroups){
  * 2. Every end of the yard grows along plain track up to the next junction (never into the yard tracks of another
  *    station or named yard tracks of another yard, turntables or excluded tracks). A run longer than maxGrowLength
  *    is not added at all.
- * 3. A switch (the through and diverging track of a junction, sharing a stem) becomes yard when
- *    a) the track touching its stem (the entry) and the track touching one of its exits are the same yard, or
- *    b) the tracks touching the far ends of both of its exits are yard of the same yard, or
- *    c) one exit touches yard and the other one an unnamed ([Y] without a yard name) track of the same station, or
- *    d) its entry touches yard, and one of its exits an unnamed ([Y] without a yard name) track of the same station, or
- *    e) one of its exits touches a yard, and in the directions of the switch that are not claimed yet:
- *       1. another leg is the entry of a different switch, with an exit that touches the same yard, or if not
+ * 3. A switch (the through and diverging track of a junction, sharing a toe) becomes yard when
+ *    a) the track touching its toe and the track touching one of its heels are the same yard, or
+ *    b) the tracks touching both of its heels are yard of the same yard, or
+ *    c) one heel touches yard and the other one an unnamed ([Y] without a yard name) track of the same station, or
+ *    d) its toe touches yard, and one of its heels an unnamed ([Y] without a yard name) track of the same station, or
+ *    e) one of its heels touches a yard, and in the directions of the switch that are not claimed yet:
+ *       1. another end of the switch leads to the toe of a different switch, with a heel that touches the same yard, or if not
  *       2. travelling on from the switch over plain track, less than maxYardSwitchTravel meters, to a next switch, the same
- *          is checked from there (its legs but the one we came in by), or if not
+ *          is checked from there (its ends but the one we came in by), or if not
  *       3. one more time from that switch, to a third one. That is up to maxYardSwitchDepth switches deep.
  * 4. An unnamed track of the same station becomes yard when it touches yard on any end.
  * 5. 2 to 4 repeat until 3 and 4 add nothing.
  * 6. Unclaim from the loose ends: a yard end that touches no other yard track is a loose end. The tracks without a yard name (plain,
- *    unnamed [Y] and [#]) from a loose end up to the first switch or the first numbered track are not yard. The switch and its branches stay.
+ *    unnamed [Y] and [#]) from a loose end up to the first switch or the first numbered track are not yard. The switch stays, with both its tracks.
  * @returns {{trackGroups: Map, unclaimed: Map}} track -> group id, and the tracks rule 6 unclaimed with the group they were in
  */
 function evaluateYardGroups(railTracks, excluded = new Set()){
@@ -1006,7 +1006,7 @@ function evaluateYardGroups(railTracks, excluded = new Set()){
     const canGrowOver = railTrack => !railTrack.isJunction && !railTrack.isTurntable && !excluded.has(railTrack)
         && !trackGroups.has(railTrack) && (!railTrack.yardStation || !railTrack.yardName);
 
-    // Switches: junction tracks sharing a stem. The entry is the stem, the exits are the far ends of the tracks.
+    // Switches: junction tracks sharing a toe. The toe (`stem`) is the shared end, the heels (`exits`) are the far ends of the tracks.
     const switches = [];
     const inSwitch = new Set();
     for(let key in touching){
@@ -1016,11 +1016,11 @@ function evaluateYardGroups(railTracks, excluded = new Set()){
         switches.push({tracks, stem: key, exits: tracks.map(railTrack => otherEnd(railTrack, key))});
     }
     const switchAtStem = new Map(switches.map(sw => [sw.stem, sw]));
-    const switchOfLeg = new Map(); // leg point -> the switches having a leg there
+    const switchOfLeg = new Map(); // point -> the switches having a toe or heel there
     for(let sw of switches){
         for(let leg of [sw.stem, ...sw.exits]) switchOfLeg.set(leg, [...(switchOfLeg.get(leg) ?? []), sw]);
     }
-    /** Groups of the yard tracks touching any leg of a switch */
+    /** Groups of the yard tracks touching the toe or a heel of a switch */
     const groupsOfSwitch = sw => {
         const ownTracks = new Set(sw.tracks);
         return [sw.stem, ...sw.exits].flatMap(leg => groupsAt(leg, ownTracks));
@@ -1028,26 +1028,26 @@ function evaluateYardGroups(railTracks, excluded = new Set()){
     /** Whether a switch is free to become yard: none of its tracks is in a yard or excluded */
     const unclaimedSwitch = sw => !sw.tracks.some(railTrack => excluded.has(railTrack) || trackGroups.has(railTrack));
     /**
-     * Rule 3e on a switch reached by the leg `arrival`: is there a switch with an exit on the yard `group`, as the entry (stem)
-     * of the next switch in one of its other, unclaimed legs, or further on, when travelling on over plain track?
+     * Rule 3e on a switch reached at the end `arrival`: is there a switch with a heel on the yard `group`, whose toe is
+     * reached from one of its other, unclaimed ends, or further on, when travelling on over plain track?
      */
     const yardNear = (sw, arrival, group, depth, seen, travelled = 0) => {
         const ownTracks = new Set(sw.tracks);
         const legs = [sw.stem, ...sw.exits].filter(leg => leg != arrival && !groupsAt(leg, ownTracks).length);
-        // The first switch reached from each leg over plain track (the leg itself may be at one already)
+        // The first switch reached from each of those ends over plain track (the end itself may be at one already)
         const reached = legs.map(leg => nextSwitch(leg, ownTracks, seen, travelled)).filter(Boolean);
-        // 1. It is entered by its stem, and has an exit on the yard
+        // 1. It is entered at its toe, and has a heel on the yard
         for(let {next, key} of reached){
             if(key != next.stem) continue;
             const nextTracks = new Set(next.tracks);
             if(next.exits.some(exit => groupsAt(exit, nextTracks).includes(group))) return true;
         }
-        // 2, 3. The same from the next switch, it is entered by whatever leg we came to
+        // 2, 3. The same from the next switch, it is entered at whatever end we came to
         if(depth >= maxYardSwitchDepth) return false;
         return reached.some(({next, key, length}) => yardNear(next, key, group, depth + 1, new Set(seen).add(next), length));
     };
     /**
-     * The first free switch met from a point over plain track, and the leg of it we come to. The plain track walked in all
+     * The first free switch met from a point over plain track, and the end of it we come to. The plain track walked in all
      * the steps of one check together is at most maxYardSwitchTravel meters, `travelled` is what the earlier steps used.
      * @returns {{next: Object, key: string, length: number}|null} length: the plain track walked so far, with `travelled`
      */
@@ -1101,22 +1101,22 @@ function evaluateYardGroups(railTracks, excluded = new Set()){
             if(sw.tracks.some(railTrack => trackGroups.has(railTrack) || excluded.has(railTrack))) continue;
             const ownTracks = new Set(sw.tracks);
             const exitGroups = sw.exits.map(exit => groupsAt(exit, ownTracks));
-            // a) the entry and one exit, b) both exits
+            // a) the toe and one heel, b) both heels
             let group = groupsAt(sw.stem, ownTracks).find(g => exitGroups.some(groups => groups.includes(g)))
                 ?? exitGroups[0].find(g => exitGroups.every(groups => groups.includes(g)));
             const unnamedAt = (exit, station) => touching[exit].some(other => !ownTracks.has(other) && !excluded.has(other)
                 && isUnnamedYardTrack(other) && other.yardStation == station);
             if(group == null){
-                // c) One exit is yard, the other one an unnamed track of the same station
+                // c) One heel is yard, the other one an unnamed track of the same station
                 group = exitGroups.flat().find(g => sw.exits.some((exit, i) => exitGroups[i].includes(g)
                     && sw.exits.some((other, j) => j != i && unnamedAt(other, g.split('|')[0]))));
             }
             if(group == null){
-                // d) The entry is yard, and one exit is an unnamed track of the same station
+                // d) The toe is yard, and one heel is an unnamed track of the same station
                 group = groupsAt(sw.stem, ownTracks).find(g => sw.exits.some(exit => unnamedAt(exit, g.split('|')[0])));
             }
             if(group == null){
-                // e) One exit is yard, and a switch with an exit on the same yard is near
+                // e) One heel is yard, and a switch with a heel on the same yard is near
                 group = exitGroups.flat().find(g => sw.exits.some((exit, i) => exitGroups[i].includes(g)
                     && yardNear(sw, exit, g, 1, new Set([sw]))));
             }

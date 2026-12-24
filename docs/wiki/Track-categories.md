@@ -5,7 +5,7 @@ Stage 1 of the [signal logic](Home#the-signal-pipeline), in `js/stationmap.js`. 
 ## Terms
 
 - **Plain track:** a track that is not part of a switch.
-- **Switch:** the junction tracks that share a stem (through and diverging). The stem end is the **entry**, the far ends are the **exits**. A switch is taken whole or not at all.
+- **Switch:** the junction tracks that share one end, the **toe**: a **through** track and a **diverging** track. Their far ends are the **heels**. A switch is taken whole or not at all.
 - **Named yard track:** a yard track with a yard name, like `B`. **Unnamed** ones are `[Y]` tracks without a yard name, `[#]` marks yard limits.
 
 Each track is in at most one category. They are claimed in this order:
@@ -25,7 +25,7 @@ What is left is **mainline**.
 ## Abandoned
 
 1. Seeds: tracks of the yards named "Abandoned".
-2. A switch joins when the track at its entry is abandoned, or the tracks at both exits are.
+2. A switch joins when the track at its toe is abandoned, or the tracks at both heels are.
 3. A plain track joins when both its ends touch abandoned tracks.
 4. Rules 2 and 3 repeat until nothing changes.
 
@@ -40,7 +40,7 @@ Turntables and named tracks of other yards are never taken.
    - `M` yard tracks and yards whose name starts with `T`,
    - the spur at Iron Mine East (hardcoded: the first track named "Road 3").
 2. Each end of a track of the category grows along plain track up to the next junction. A run longer than 600 m is not added at all.
-3. A switch joins when both its exits touch the category.
+3. A switch joins when both its heels touch the category.
 4. Rules 2 and 3 repeat until 3 adds nothing.
 
 Turntables, named yard tracks and claimed tracks are never added by growth.
@@ -52,14 +52,14 @@ Yards are grouped by station and yard name.
 1. Seeds: tracks with a yard name, except the yards `A`, `M`, `T*`, "Abandoned", parking tracks, and tracks already claimed.
 2. Each end grows along plain track up to the next junction, never into another station's tracks or named tracks. A run longer than 600 m is not added at all.
 3. A switch becomes part of a yard when one of these holds:
-   - **a)** its entry and one exit touch the same yard,
-   - **b)** both exits touch the same yard,
-   - **c)** one exit touches the yard and the other touches an unnamed track of the same station,
-   - **d)** its entry touches the yard and an exit touches an unnamed track of the same station,
-   - **e)** an exit touches the yard, and through another free leg there is a switch, entered at its entry, with an exit on the same yard. The search goes over at most 200 m of plain track in total and at most 3 switches deep.
+   - **a)** its toe and one heel touch the same yard,
+   - **b)** both heels touch the same yard,
+   - **c)** one heel touches the yard and the other touches an unnamed track of the same station,
+   - **d)** its toe touches the yard and a heel touches an unnamed track of the same station,
+   - **e)** a heel touches the yard, and from another free end of the switch a second switch is reached at its toe, with a heel on the same yard. The search goes over at most 200 m of plain track in total and at most 3 switches deep.
 4. An unnamed track of the same station that touches the yard becomes part of it.
 5. Rules 2 to 4 repeat until 3 and 4 add nothing.
-6. **Loose ends are given up.** A yard end that touches no other yard track is loose. From it, tracks without a yard name up to the first switch or named track leave the yard. The switch and its branches stay.
+6. **Loose ends are given up.** A yard end that touches no other yard track is loose. From it, tracks without a yard name up to the first switch or named track leave the yard. The switch stays, with both its tracks.
 
 ## Extra yard
 
@@ -78,7 +78,7 @@ A track without a station name takes the name of a track it touches.
 
 1. Seeds: unclaimed dead end tracks (one end touches nothing, the other touches a track).
 2. A spur grows along plain track up to the next junction.
-3. A switch joins when its entry touches a spur, or both its exits do.
+3. A switch joins when its toe touches a spur, or both its heels do.
 4. A plain track with both ends on spurs joins, however long.
 5. Rules 2 to 4 repeat. Claimed tracks and turntables are never added.
 
@@ -88,8 +88,8 @@ A shunting limit is the stretch from a station out to its **W5** sign.
 
 1. It starts where a station track (any station category) meets a track outside the station.
 2. It grows over mainline tracks and switches. Station tracks, turntables, spurs and abandoned tracks stop it.
-   - A switch entered from an exit is passed only toward its entry.
-   - A switch entered from its entry is passed through every exit separately.
+   - A switch entered at a heel is passed only toward its toe.
+   - A switch entered at its toe is passed to each heel separately.
    - It never turns back toward the station.
 3. It ends at the shunting limit length (300 m by default) from the station, or halfway to the nearest end of another station, so two stations' limits never overlap. A limit can end in the middle of a track.
 4. **Balloon tracks:** from the end of every limit, the same plain track is followed 600 m further, up to the first junction. If it runs into the limit of another end of the same station, it becomes a station track, and the station tracks and limits are worked out again (at most 20 times).

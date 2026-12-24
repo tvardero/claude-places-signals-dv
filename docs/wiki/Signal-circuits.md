@@ -32,9 +32,9 @@ Switch and crossing circuits grow over the neighbouring plain tracks (along chai
 
 - "Clear" means the edge across the track, as wide as a train, is at least half a train width from every other track at about the same height (3 m).
 - Growth is limited to 100 m. Growth that was needed gets 1 m extra.
-- Crossings grow first, then switches, from the ends of their branches. A switch does not grow from its entry.
+- Crossings grow first, then switches, from their heels. A switch does not grow from its toe.
 - When two growing circuits run out of room, they meet in the middle of the gap.
-- A branch running into the entry of another switch has nothing to meet, so it grows as far as it needs.
+- A heel growing into the toe of another switch has nothing to meet, so it grows as far as it needs.
 
 ### 4. Plain track
 
@@ -52,7 +52,7 @@ A plain circuit longer than the maximal block length (1500 m by default) is spli
 
 A plain circuit under 10 m is merged into its shortest neighbour (which may be a switch), shortest circuit first. A neighbour follows it on a track or shares a track end with it.
 
-For this rule, the length of a switch circuit is its shortest branch, and of a crossing its shortest segment.
+For this rule, the length of a switch circuit is the shorter of its through and diverging tracks, and of a crossing its shortest segment.
 
 ### Switched off: aligning ends on parallel tracks
 

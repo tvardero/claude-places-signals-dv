@@ -26,7 +26,7 @@ Terms used below:
 ## 1. Z1 and D1 signs
 
 - **Z1 (buffer stop):** at every dead end of a plain track, for trains arriving there. Not on tracks that connect to a turntable.
-- **D1 (track closed):** at every end of an abandoned track that touches a track which is not abandoned, for trains about to enter it. It stands in the middle of the track. Branches of one switch sharing the end get one sign.
+- **D1 (track closed):** at every end of an abandoned track that touches a track which is not abandoned, for trains about to enter it. It stands in the middle of the track. The through and diverging tracks of one switch sharing the end get one sign.
 
 ## 2. W5 signs
 
@@ -42,7 +42,7 @@ One at the end of every [shunting limit](Track-categories#shunting-limits), for 
 ### Fitting a block before the signal
 
 1. The plain run before the signal is measured. If it is at least the minimal block length, or ends at a dead end, the signal stays.
-2. Otherwise the signal moves back behind the junction, to the start of the first plain circuit there. A switch entered at its entry leads to every exit, so each gets a signal. A switch entered at an exit leads to its entry only.
+2. Otherwise the signal moves back behind the junction, to the start of the first plain circuit there. A switch entered at its toe leads to both heels, so each gets a signal. A switch entered at a heel leads to its toe only.
 3. This repeats, past at most 6 switches.
 4. If the way reaches a station, post or spur (any category), no signal is placed that way.
 

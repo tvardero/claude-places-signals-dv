@@ -28,23 +28,23 @@ const clearanceMargin = 1;
 
 /**
  * Signal circuits.
- * 1. Every switch (the through and the diverging track, sharing a stem) is one circuit.
+ * 1. Every switch (the through and the diverging track, sharing a toe) is one circuit.
  * 2. Two plain tracks that cross without a switch, near the same height (3 m), make a crossing: a cross that goes 1.5 m / sin(angle)
  *    in each direction from the crossing point on both tracks (1.5 m at 90 degrees, longer the sharper the angle, the sine is taken
  *    as 0.1 at the least), and it is one circuit. The tracks are cut there. Crossings that still overlap on a track are merged into one circuit.
  * 3. Clearance: a circuit takes an area half of the train width on each side of its track (1.9 m, 3.8 m wide, by default). Switch circuits and crossing circuits grow over the plain tracks next to
  *    them (along chains of plain tracks that join end to end) until the edge across the track where they end (as wide as a train) is half the train width (1.9 m) or more from
  *    every other track at about the same height (3 m), up to 100 m. Each growth that was needed gets 1 m more, as a margin.
- *    Crossings grow first, then switches from the ends of their branches (a switch does not grow from its entry, the stem, the throat). When
+ *    Crossings grow first, then switches from their heels (a switch does not grow from its toe). When
  *    two circuits meet before both are clear:
- *    a) crossing and crossing, or crossing and switch branch: they stop at the middle point of the gap. At a 90 degree crossing that is 2 m
+ *    a) crossing and crossing, or crossing and switch heel: they stop at the middle point of the gap. At a 90 degree crossing that is 2 m
  *       on each side, 7.5 m at 30 degrees,
- *    b) switch branch and switch branch: they stop at the middle point of the gap,
- *    c) switch branch going into the stem (the throat) of another switch, which does not grow: nothing is met, so the branch grows its full
+ *    b) switch heel and switch heel: they stop at the middle point of the gap,
+ *    c) switch heel going into the toe of another switch, which does not grow: nothing is met, so the heel grows its full
  *       need (to get clear, and the margin), not cut short.
  * Pieces that a switch or a crossing grew by rule 3 also have `overlaps` [{track, circuit, from, to, kind}]: the pieces of other circuits
  *    that the area of the piece overlaps (middle lines closer than the train width, near the same height): the track (id name#number), the
- *    circuit, and the piece (meters from the start of the track, and its kind). The branches of a switch are its grown pieces on plain track.
+ *    circuit, and the piece (meters from the start of the track, and its kind). The heels of a switch have its grown pieces on plain track.
  * Every piece has a `kind` (for the debug drawing): 'branch' (a switch, with what it grew over plain track), 'crossing' (a crossing, with what
  *    it grew), 'plain' (a circuit of plain track).
  * 4. Every plain track is a circuit (what the circuits of rules 1 to 3 leave of it is).
@@ -54,7 +54,7 @@ const clearanceMargin = 1;
  * 6. A circuit on a plain track that is longer than the maximum block length (1000 m) is split in as few equal parts as it takes
  *    to have each at most that long. A part is never shorter than the minimum block length (600 m): a circuit under twice that
  *    stays whole, even when it is longer than the maximum. It is done for each part the earlier rules left.
- * 7. The length of a circuit is: for a plain track circuit its own length, for a switch the shortest of its branches,
+ * 7. The length of a circuit is: for a plain track circuit its own length, for a switch the shorter of its through and diverging tracks,
  *    for a crossing the shortest of its two track segments.
  * 8. A circuit on a plain track (a straight circuit) shorter than 10 m is merged with a circuit next to it, the shorter one of its neighbours
  *    (a switch circuit too), the shortest straight circuit first. The merged circuit adds the lengths; if it is a plain track circuit still
@@ -131,8 +131,8 @@ export function pieceArea(railTrack, from, to, step = 2){
  * Rule 3: how far the circuits of switches and crossings grow over the plain tracks next to them to keep clear of the other circuits.
  * A circuit takes an area half of the train width on each side of its track (1.9 m, 3.8 m wide, by default). The edge where a circuit ends must be that far or more from
  * every other track (at about the same height), or a train standing at the end would foul it. Growing is done along chains of plain tracks
- * (plain tracks that join end to end). Crossings grow first, then switches from the ends of their branches, not from their stem (the throat).
- * Two circuits that grow towards each other and run out of room stop at the middle of the gap. A switch branch that grows towards the stem of
+ * (plain tracks that join end to end). Crossings grow first, then switches from their heels, not from their toe.
+ * Two circuits that grow towards each other and run out of room stop at the middle of the gap. A switch heel that grows towards the toe of
  * another switch (which does not grow) has nothing to meet: it grows its full need (what it needs to get clear, and the margin), not cut short.
  * @returns {Map} railTrack -> [{from, to, circuit}] the grown parts, and `stats` {capped, midpoint, grown}
  */
@@ -404,9 +404,9 @@ export function evaluate(railTracks, stationMap = null){
     let number = 0;
     const lengths = new Map(); // circuit -> length by rule 6
     const straight = new Set(); // circuits on plain tracks
-    const stemOf = new Map(); // switch circuit -> the point of its entry (the throat), where it does not grow
+    const stemOf = new Map(); // switch circuit -> the point of its toe, where it does not grow
 
-    // 1. Switches: junction tracks that share a stem are one circuit, a junction track alone is one too
+    // 1. Switches: junction tracks that share a toe are one circuit, a junction track alone is one too
     const touching = new Map();
     for(const railTrack of tracks){
         if(!railTrack.isJunction) continue;

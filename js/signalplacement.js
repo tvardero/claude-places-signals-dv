@@ -144,7 +144,7 @@ const maxDeadEndTracks = 40;
 
 /**
  * Whether a signal on a track, facing forward (along the track) or backward, looks at a dead end: from the signal on, every way the trains can go
- * (over plain tracks, through switches, a switch entered at its stem leads to each leg, one entered at a leg leads to the stem only) ends at an end
+ * (over plain tracks, through switches, a switch entered at its toe leads to both heels, one entered at a heel leads to the toe only) ends at an end
  * that touches nothing. A way that loops, or goes on for more than maxDeadEndTracks tracks, is not a dead end. Tracks without circuits are not known.
  */
 function looksAtDeadEnd(circuits, railTrack, forward){
@@ -153,7 +153,7 @@ function looksAtDeadEnd(circuits, railTrack, forward){
         if(seen.size >= maxDeadEndTracks || seen.has(current)) return false;
         const point = pointKey(goingForward ? current.curves[current.curves.length - 1].end : current.curves[0].start);
         const here = tracksAt.get(point) ?? [];
-        const cameThroughSwitch = current.isJunction && here.filter(other => other.isJunction).length >= 2; // arrived at a stem over a leg
+        const cameThroughSwitch = current.isJunction && here.filter(other => other.isJunction).length >= 2; // arrived at a toe from a heel
         const following = here.filter(other => other != current && !(cameThroughSwitch && other.isJunction));
         if(!following.length) return !cameThroughSwitch || here.length == 1; // nothing after it: a dead end
         const next = new Set(seen).add(current);
@@ -214,14 +214,14 @@ const sameSpotJoint = 1;
  *    track where a switch or a branching starts. If that stretch is at least the minimal block length, the signal stays where it is.
  *    A stretch that ends at a dead end stays too, there is no junction to move behind.
  * 3. Otherwise the signal is traveled back behind the junction: to the start of the first plain circuit after the switch (what the switch circuit and its
- *    growth take is skipped). A switch entered at its stem leads to each of its legs, so a signal goes on each track that follows. A switch entered at the
- *    end of a leg leads to the stem only. Rule 2 is checked again at the new place, past up to maxJunctionsPassed switches.
+ *    growth take is skipped). A switch entered at its toe leads to both of its heels, so a signal goes on each track that follows. A switch entered at the
+ *    heel leads to the toe only. Rule 2 is checked again at the new place, past up to maxJunctionsPassed switches.
  * 4. If a station or a post is reached on the way (a track of any category, a spur too), the signal in that direction is dropped, a spur gets no signal.
  * 5. A signal is dropped when another entry signal facing the same way stands within minBlockLength on the stretch before it (measured as in rule 2,
  *    over plain circuits up to a junction or a circuit that is not plain). The signals that stay come first, then the moved ones, and only the
  *    signals that are kept count.
  * 6. Entry signals facing the same way are merged into one when they are within sameSpot meters on the same track, or within sameSpotJoint meters on
- *    any tracks. Parallel tracks (the legs of a switch) are never merged. The signals that stay come first, so a moved signal that lands on one
+ *    any tracks. Parallel tracks (the through and diverging tracks of a switch) are never merged. The signals that stay come first, so a moved signal that lands on one
  *    is merged into it.
  * 7. Every signal stands sideOffset meters to the right of the track as it faces (the way the trains enter), with no speed bars (state 'no bars').
  * 8. Repeater signals: see addRepeaters. Repeater 1 stands repeaterDistance meters before every entry signal, on the plain track before it (never past a
@@ -242,7 +242,7 @@ export function placeEntrySignals(stationMap, circuits, railTracks, placedOut = 
         ...(stationMap?.stationTracks ?? []), ...(stationMap?.spurTracks ?? []), ...(stationMap?.yards ?? []).flatMap(yard => yard.tracks),
     ]);
     const tracksAt = new Map(); // point -> the tracks with an end there
-    const junctionEnds = new Map(); // point -> how many junction tracks have an end there (2 or more: the stem of a switch)
+    const junctionEnds = new Map(); // point -> how many junction tracks have an end there (2 or more: the toe of a switch)
     for(const railTrack of railTracks){
         if(!railTrack.curves.length || railTrack.isTurntable) continue;
         for(const point of new Set(trackEnds(railTrack))){
@@ -282,7 +282,7 @@ export function placeEntrySignals(stationMap, circuits, railTracks, placedOut = 
         for(const next of tracksAt.get(point) ?? []){
             if(next == from || claimed.has(next)) continue; // a station, a post or a spur is reached: nothing in that direction
             if(next.isJunction){
-                if(from.isJunction && (junctionEnds.get(point) ?? 0) >= 2) continue; // arrived at the stem over a leg, going back out over another leg is a reversal
+                if(from.isJunction && (junctionEnds.get(point) ?? 0) >= 2) continue; // arrived at the toe from a heel, going back out to the other heel is a reversal
                 entries.push(...beyond(otherEnd(next, point), next, depth + 1));
             }else{
                 entries.push({railTrack: next, forward: trackEnds(next)[0] == point});
