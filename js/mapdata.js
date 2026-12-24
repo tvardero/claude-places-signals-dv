@@ -486,7 +486,7 @@ export function setTrainWidth(meters){
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 104;
+const compiledVersion = 106;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 

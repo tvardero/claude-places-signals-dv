@@ -12,8 +12,8 @@ Every layer also needs "Signage" to be on. Placed signals show from zoom 0.15.
 
 | Layer | Shows | Placed by the logic |
 |---|---|---|
-| Main Signals | Entry, exit, dwarf exit, wrong side, W11a, terminus, S1 | Entry, exit, terminus, S1 |
-| ABS and Distant Signals | Distant, automatic block, automatic block with S1a | Distant, automatic block |
+| Main Signals | Entry, exit, dwarf exit, wrong side, terminus, S1 | Entry, exit, terminus, S1 |
+| ABS and Distant Signals | Distant, automatic block, automatic block with S1a, W11a | Distant, automatic block, W11a |
 | Repeater Signals | Repeater | Yes |
 | Shunting Signals | Big shunting, small shunting, W5 | Big shunting, small shunting, W5 |
 | Track End | Z1, D1 | Both |
