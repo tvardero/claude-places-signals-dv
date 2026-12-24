@@ -501,7 +501,7 @@ export function placePostExitSignals(stationMap, circuits){
 /** Usages of yard tracks that get exit signals: inbound, outbound and passenger loading (passenger transfer) */
 const yardExitUsagesAlways = ['I', 'O', 'LP'];
 
-/** Usages of the storage tracks: storage and passenger car storage. They get exit signals when the setting says so, otherwise small shunting signals. */
+/** Usages of the storage tracks: storage and passenger car storage. They get exit signals when the setting says so, otherwise big shunting signals. */
 const storageUsages = ['S', 'SP'];
 
 /** The usages of yard tracks that get exit signals now (the storage ones depend on the setting) */
@@ -510,13 +510,41 @@ const yardExitUsages = () => Options.exitSignalsOnStorage ? [...yardExitUsagesAl
 /** The designation of the unnamed yard tracks, the ones that only pass through a yard */
 const passthroughDesignation = '--';
 
+/** Of the passthrough tracks of each yard (the ones of the extra yards and the stations by their station) the longest one that has a plain circuit */
+function longestPassthroughTracks(stationMap, circuits){
+    const groupOf = new Map();
+    for(const yard of stationMap?.yards ?? []) for(const railTrack of yard.tracks) groupOf.set(railTrack, 'yard|' + yard.id);
+    const trackLength = railTrack => railTrack.curves.reduce((sum, curve) => sum + curve.length, 0);
+    const longest = new Map(); // group -> the longest passthrough track
+    for(const railTrack of [...groupOf.keys(), ...(stationMap?.extraYardTracks ?? []), ...(stationMap?.stationTracks ?? [])]){
+        if(!railTrack.isYard || !railTrack.curves.length || railTrack.yardDesignation != passthroughDesignation) continue;
+        if(!(circuits.get(railTrack) ?? []).some(piece => piece.kind == 'plain')) continue;
+        const group = groupOf.get(railTrack) ?? 'station|' + railTrack.yardStation;
+        const best = longest.get(group);
+        if(!best || trackLength(railTrack) > trackLength(best)) longest.set(group, railTrack);
+    }
+    return new Set(longest.values());
+}
+
+/**
+ * Whether a track gets exit signals: the yard and extra yard tracks with an exit usage (see yardExitUsages), and the longest passthrough track of each yard
+ * @returns {function(Object): boolean}
+ */
+function exitTrackTest(stationMap, circuits){
+    const yardTracks = new Set([...(stationMap?.yards ?? []).flatMap(yard => yard.tracks), ...(stationMap?.extraYardTracks ?? [])]);
+    const passthroughTracks = new Set([...yardTracks, ...(stationMap?.stationTracks ?? [])]);
+    const longest = longestPassthroughTracks(stationMap, circuits);
+    return railTrack => railTrack.yardDesignation == passthroughDesignation && passthroughTracks.has(railTrack)
+        ? longest.has(railTrack) : yardTracks.has(railTrack) && yardExitUsages().includes(railTrack.yardUsage);
+}
+
 /**
  * Places a signal on yard tracks, the way the exit signals of yard tracks are: the seed of a track is its longest stretch of plain circuit pieces, the track is
  * followed both ways over plain circuits (and plain tracks that join it end to end) up to the first junction or crossing, and the signal stands before it, at
  * the end of the last plain circuit, facing away from the seed. A signal inside a shunting limit is dropped. Where the way ends at a dead end (no junction or crossing
  * before the end of the track) nothing is placed, the S1 or Z1 of placeDeadEndSigns stands there. Where the signal looks at a dead end further on, `deadEndSignal`
  * is placed instead.
- * @param {Function} accepts (railTrack, passthrough, isYardTrack) => whether the track gets the signal
+ * @param {Function} accepts (railTrack, isYardTrack) => whether the track gets the signal
  * @param {Function} signal (railTrack, place) => properties of the marker (signalType, state), place being {railTrack, at, forward}
  * @param {Function} deadEndSignal railTrack => properties of the marker that stands where the signal looks at a dead end, or null for none
  */
@@ -552,13 +580,11 @@ function placeOnYardTracks(stationMap, circuits, railTracks, accepts, signal, de
         return null;
     };
     const yardTracks = new Set([...(stationMap?.yards ?? []).flatMap(yard => yard.tracks), ...(stationMap?.extraYardTracks ?? [])]);
-    const passthroughTracks = new Set([...yardTracks, ...(stationMap?.stationTracks ?? [])]);
     const markers = [];
     const done = new Set();
     for(const railTrack of railTracks){
         if(!railTrack.isYard || !railTrack.curves.length) continue;
-        const passthrough = railTrack.yardDesignation == passthroughDesignation && passthroughTracks.has(railTrack);
-        if(!accepts(railTrack, passthrough, yardTracks.has(railTrack))) continue;
+        if(!accepts(railTrack, yardTracks.has(railTrack))) continue;
         const runs = [];
         for(const piece of [...(circuits.get(railTrack) ?? [])].sort((a, b) => a.from - b.from)){
             if(piece.kind != 'plain') continue;
@@ -598,8 +624,8 @@ function placeOnYardTracks(stationMap, circuits, railTracks, accepts, signal, de
  *    over the plain tracks that join it end to end too.
  * 4. The exit signal stands before that junction or crossing, at the end of the last plain circuit, facing away from the seed, the way the trains leave.
  *    Only that one is placed in each direction. A signal inside a shunting limit is dropped.
- *    Where every way ahead of the signal ends at a dead end, a terminus signal stands instead of the exit signal. Passthrough tracks get nothing
- *    there. Where the track itself ends at a dead end nothing is placed, an S1 stands there (see placeDeadEndSigns).
+ *    Where every way ahead of the signal ends at a dead end, a terminus signal stands instead of the exit signal. Where the track itself ends at a
+ *    dead end nothing is placed here, an S1 stands there (see placeDeadEndSigns).
  * 5. Every signal stands sideOffset meters to the right of the track as it faces, with no speed bars (state 'no bars').
  * @param {Object} stationMap The result of StationMap.evaluate
  * @param {Map} circuits The result of SignalCircuits.evaluate
@@ -607,38 +633,22 @@ function placeOnYardTracks(stationMap, circuits, railTracks, accepts, signal, de
  * @returns {Array} Markers of type `signal`
  */
 export function placeYardExitSignals(stationMap, circuits, railTracks){
-    // Of the passthrough tracks of each yard (the ones of the extra yards and the stations by their station) only the longest one that has a plain circuit gets them
-    const groupOf = new Map();
-    for(const yard of stationMap?.yards ?? []) for(const railTrack of yard.tracks) groupOf.set(railTrack, 'yard|' + yard.id);
-    const trackLength = railTrack => railTrack.curves.reduce((sum, curve) => sum + curve.length, 0);
-    const longest = new Map(); // group -> the longest passthrough track
-    for(const railTrack of [...groupOf.keys(), ...(stationMap?.extraYardTracks ?? []), ...(stationMap?.stationTracks ?? [])]){
-        if(!railTrack.isYard || !railTrack.curves.length || railTrack.yardDesignation != passthroughDesignation) continue;
-        if(!(circuits.get(railTrack) ?? []).some(piece => piece.kind == 'plain')) continue;
-        const group = groupOf.get(railTrack) ?? 'station|' + railTrack.yardStation;
-        const best = longest.get(group);
-        if(!best || trackLength(railTrack) > trackLength(best)) longest.set(group, railTrack);
-    }
-    const longestTracks = new Set(longest.values());
-    return placeOnYardTracks(stationMap, circuits, railTracks,
-        (railTrack, passthrough, isYardTrack) => passthrough ? longestTracks.has(railTrack) : (isYardTrack && yardExitUsages().includes(railTrack.yardUsage)),
+    const getsExit = exitTrackTest(stationMap, circuits);
+    return placeOnYardTracks(stationMap, circuits, railTracks, getsExit,
         () => ({signalType: 'exit', state: 'no bars'}),
-        // Passthrough tracks get nothing where the way leads to a dead end
-        railTrack => railTrack.yardDesignation == passthroughDesignation ? null : {signalType: 'terminus'});
+        () => ({signalType: 'terminus'}));
 }
 
 /** A named yard track: it has a yard name and a siding number, like A-01-S (the unnamed ones, like "--", only join the named ones) */
 const isNamedYardTrack = railTrack => !!railTrack.yardName && !!railTrack.yardSidingNumber;
 
 /**
- * Placement of shunting signals on named yard tracks (small) and on service tracks (big).
- * 1. Named yard tracks and named extra yard (A) tracks, but not the ones with the usage inbound, outbound or passenger loading (they get exit signals, and
- *    so do the storage ones when the setting "Place exit signals on storage tracks" is on),
- *    get a small shunting signal the way the exit signals of yard tracks are placed: the seed is the longest stretch of plain circuits, the track
- *    is followed both ways up to the first junction or crossing, and the signal stands before it, at the end of the last plain circuit, facing away from the seed.
- *    A signal inside a shunting limit is dropped. Where every way ahead of the signal ends at a dead end, a small shunting signal stands instead. Where
- *    the track itself ends at a dead end nothing is placed, the Z1 stands there.
- *    On the extra yard (A) tracks only, it is an exit signal instead when a whole train fits behind it: the plain run behind it is at least shuntingLimitDistance meters.
+ * Placement of big shunting signals on named yard tracks and on service tracks.
+ * 1. Named yard tracks and named extra yard (A) tracks that get no exit signals (see exitTrackTest) get big shunting signals, placed the way the exit
+ *    signals of yard tracks are: the seed is the longest stretch of plain circuits, the track is followed both ways up to the first junction or crossing,
+ *    and the signal stands before it, at the end of the last plain circuit, facing away from the seed. A signal inside a shunting limit is dropped, and so
+ *    is one where an exit signal facing the same way stands already. Where the track itself ends at a dead end nothing is placed here, the Z1 stands there.
+ *    Where every way ahead of the signal ends at a dead end, a small shunting signal stands instead.
  * 2. Service tracks (turntables and their connections, parking, usage D, M and T yard tracks, and what grows from them) get one at each exit: an end of a
  *    plain service track that touches a track that is not a service track (a turntable does not count). It stands at the end of the last plain circuit at
  *    that end, facing out of the service tracks. A track with no plain circuit gets none, and neither does an exit that looks at a dead end.
@@ -646,16 +656,18 @@ const isNamedYardTrack = railTrack => !!railTrack.yardName && !!railTrack.yardSi
  * @param {Object} stationMap The result of StationMap.evaluate
  * @param {Map} circuits The result of SignalCircuits.evaluate
  * @param {Array} railTracks Every track
+ * @param {Array} [placed] The markers placed so far
  * @returns {Array} Markers of type `signal`
  */
-export function placeBigShuntingSignals(stationMap, circuits, railTracks){
-    const extraYard = new Set(stationMap?.extraYardTracks ?? []);
+export function placeBigShuntingSignals(stationMap, circuits, railTracks, placed = []){
+    const getsExit = exitTrackTest(stationMap, circuits);
+    const exits = placed.filter(marker => marker.place && ['exit', 'terminus'].includes(marker.signalType));
+    const hasExit = marker => exits.some(other => other.place.railTrack == marker.place.railTrack && Math.abs(other.place.at - marker.place.at) < sameSpot
+        && other.direction.x * marker.direction.x + other.direction.z * marker.direction.z > 0);
+    const shunting = () => ({signalType: 'bigShunting'});
     const markers = placeOnYardTracks(stationMap, circuits, railTracks,
-        (railTrack, passthrough, isYardTrack) => isYardTrack && isNamedYardTrack(railTrack) && !yardExitUsages().includes(railTrack.yardUsage),
-        // On the extra yard tracks a whole train fitting behind the signal (the plain run behind it is at least shuntingLimitDistance meters) makes it an exit signal
-        (railTrack, place) => extraYard.has(railTrack) && plainRun(circuits, place.railTrack, place.at, !place.forward, Options.shuntingLimitDistance).length >= Options.shuntingLimitDistance
-            ? {signalType: 'exit', state: 'no bars'} : {signalType: 'smallShunting'},
-        () => ({signalType: 'smallShunting'}));
+        (railTrack, isYardTrack) => isYardTrack && isNamedYardTrack(railTrack) && !getsExit(railTrack),
+        shunting, () => ({signalType: 'smallShunting'})).filter(marker => !hasExit(marker));
     // Service tracks: where they end at a track that is not one
     const service = new Set(stationMap?.serviceTracks ?? []);
     const tracksAt = new Map();
@@ -690,26 +702,27 @@ export function placeBigShuntingSignals(stationMap, circuits, railTracks){
  *    does touch). Turntables, the tracks that connect to a turntable (an end on its circle)
  *    and switches get none.
  * 2. It stands at the end of the track, facing the way the trains arrive, sideOffset meters to the right of the track as it faces.
- * 3. A dead end gets an S1 signal instead of the Z1 when the dead end track, or one of the plain tracks before it up to the first switch, is a yard or
- *    extra yard track with an exit usage (see yardExitUsages: I, O, LP, and S and SP with the setting).
+ * 3. A dead end gets an S1 signal instead of the Z1 when the dead end track, or one of the plain tracks before it up to the first switch, gets exit
+ *    signals (see exitTrackTest).
  * @param {Object} stationMap The result of StationMap.evaluate
+ * @param {Map} circuits The result of SignalCircuits.evaluate
  * @param {Array} railTracks Every track
  * @returns {Array} Markers of type `signal`
  */
-export function placeDeadEndSigns(stationMap, railTracks){
+export function placeDeadEndSigns(stationMap, circuits, railTracks){
     const ends = railTrack => [pointKey(railTrack.curves[0].start), pointKey(railTrack.curves[railTrack.curves.length - 1].end)];
     const touching = new Map(); // point -> the tracks with an end there
     for(const railTrack of railTracks){
         if(!railTrack.curves.length) continue;
         for(const point of ends(railTrack)) (touching.get(point) ?? touching.set(point, []).get(point)).push(railTrack);
     }
-    const yardTracks = new Set([...(stationMap?.yards ?? []).flatMap(yard => yard.tracks), ...(stationMap?.extraYardTracks ?? [])]);
-    /** Whether a yard or extra yard track with an exit usage is on the plain run from the free end of a dead end track up to the first switch */
+    const getsExit = exitTrackTest(stationMap, circuits);
+    /** Whether a track that gets exit signals is on the plain run from the free end of a dead end track up to the first switch */
     const isYardDeadEnd = (railTrack, freeEnd) => {
         let point = freeEnd;
         const seen = new Set();
         while(railTrack && !railTrack.isJunction && !seen.has(railTrack)){
-            if(yardTracks.has(railTrack) && yardExitUsages().includes(railTrack.yardUsage)) return true;
+            if(getsExit(railTrack)) return true;
             seen.add(railTrack);
             point = ends(railTrack).find(end => end != point) ?? point;
             const following = touching.get(point).filter(other => other != railTrack);
@@ -919,7 +932,8 @@ export function placeSmallShuntingSignals(stationMap, circuits, placed){
 export function evaluate(stationMap, circuits, railTracks = []){
     const entryPlaces = [];
     // The Z1 and D1 signs come first, before the W5 signs. The entry signals are placed before the block signals, which are between them.
-    const markers = [...placeDeadEndSigns(stationMap, railTracks), ...placeAbandonedEntrySigns(stationMap, railTracks), ...placeShuntingLimitSigns(stationMap), ...placeEntrySignals(stationMap, circuits, railTracks, entryPlaces), ...placeBlockSignals(stationMap, circuits, entryPlaces), ...placeSpurExitSignals(stationMap, circuits), ...placePostExitSignals(stationMap, circuits), ...placeYardExitSignals(stationMap, circuits, railTracks), ...placeBigShuntingSignals(stationMap, circuits, railTracks)];
+    const markers = [...placeDeadEndSigns(stationMap, circuits, railTracks), ...placeAbandonedEntrySigns(stationMap, railTracks), ...placeShuntingLimitSigns(stationMap), ...placeEntrySignals(stationMap, circuits, railTracks, entryPlaces), ...placeBlockSignals(stationMap, circuits, entryPlaces), ...placeSpurExitSignals(stationMap, circuits), ...placePostExitSignals(stationMap, circuits), ...placeYardExitSignals(stationMap, circuits, railTracks)];
+    markers.push(...placeBigShuntingSignals(stationMap, circuits, railTracks, markers));
     // The small shunting signals come last: they only go where a switch of a station has no signal yet
     return [...markers, ...placeSmallShuntingSignals(stationMap, circuits, markers)];
 }

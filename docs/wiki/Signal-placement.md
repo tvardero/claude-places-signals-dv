@@ -35,24 +35,16 @@ The rules are grouped by [track category](Track-categories): first inside statio
 
 ## Signal placement on yard tracks
 
-1. **Exit signals** on tracks with usage `I`, `O` or `LP`, and also `S` and `SP` if "Place exit signals on storage tracks" is on. See [yard track signals](#exit-and-shunting-signals-on-yard-tracks).
-2. Of the passthrough tracks (designation `--`), only the longest one of each yard gets **exit signals**.
-3. Where the way from a track with one of the exit usages above leads to a dead end, a **terminus signal** stands instead of the exit signal. Passthrough tracks get nothing there.
-4. **Small shunting signals** on the other tracks with a yard name and siding number, placed the same way.
-5. Where the way from such a track leads to a dead end, a **small shunting signal** stands instead.
-6. An **S1 signal** stands at the dead ends of tracks with one of the exit usages above, in place of the `Z1` sign, for trains arriving there. It also counts when plain tracks without a switch lie between the yard track and the dead end.
-7. **Small shunting signals** before switches and crossings. See [station candidates](#signals-before-switches-and-crossings-in-stations).
+This covers extra yard (`A`) tracks too.
 
-## Signal placement on extra yard tracks
+1. An **exit signal** is placed on both ends of every track with usage `I`, `O` or `LP` (also `S` and `SP` if "Place exit signals on storage tracks" is on), and of the longest passthrough track (designation `--`) of each yard. See [yard track signals](#exit-and-shunting-signals-on-yard-tracks).
+2. Where the exit signal would be on a dead end, an **S1 signal** is placed instead.
+3. Where the exit signal points into a dead end, a **terminus signal** is placed instead.
+4. Where no exit signal is placed, on the other tracks with a yard name and siding number, a **big shunting signal** is placed instead.
+5. Where the big shunting signal would be on a dead end, a **`Z1` sign** is placed instead.
+6. Where the big shunting signal would point into a dead end, a **small shunting signal** is placed instead.
 
-These are the `A` yard tracks.
-
-1. **Exit signals** by usage, the same as on yard tracks, with **terminus signals** where the way leads to a dead end.
-2. **Small shunting signals** on the other tracks with a yard name and siding number.
-3. Where a whole train (the shunting limit length) fits on the plain run behind such a shunting signal, it is an **exit signal** instead.
-4. Where the way from such a track leads to a dead end, a **small shunting signal** stands instead of either.
-5. An **S1 signal** stands at dead ends by usage, the same as on yard tracks.
-6. **Small shunting signals** before switches and crossings.
+**Small shunting signals** also go before switches and crossings that have no signal yet. See [station candidates](#signals-before-switches-and-crossings-in-stations).
 
 ## Signal placement on service tracks
 
@@ -99,7 +91,7 @@ These are the `A` yard tracks.
 
 1. An **exit signal** stands where a spur's plain track meets a track that is not a spur: at the end of its last plain circuit there, for trains leaving the spur.
 2. None stands inside a shunting limit or looking at a dead end.
-3. A **Z1 sign** (buffer stop) stands at every dead end of a plain track, for trains arriving there. This applies to dead ends of every category, not only spurs, except yard dead ends with an exit usage (they get an `S1`) and tracks that connect to a turntable.
+3. A **Z1 sign** (buffer stop) stands at every dead end of a plain track, for trains arriving there. This applies to dead ends of every category, not only spurs, except dead ends of yard tracks with exit signals (they get an `S1`) and tracks that connect to a turntable.
 
 ## Signal placement on abandoned
 

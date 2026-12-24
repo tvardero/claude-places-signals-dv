@@ -55,7 +55,7 @@ export function setRepeaterCount(count){
     repeaterCount = count;
 }
 
-/** Whether the storage tracks (storage and passenger car storage) get exit signals, otherwise they get small shunting signals (set from the settings) */
+/** Whether the storage tracks (storage and passenger car storage) get exit signals, otherwise they get big shunting signals (set from the settings) */
 export let exitSignalsOnStorage = false;
 
 /** Sets whether the storage tracks get exit signals (from the settings), the logic has to be evaluated again */

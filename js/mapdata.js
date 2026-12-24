@@ -456,7 +456,7 @@ export function setRepeaterCount(count){
     return true;
 }
 
-/** Sets whether the storage tracks get exit signals instead of small shunting signals (see Options.setExitSignalsOnStorage), the map is loaded again by the caller
+/** Sets whether the storage tracks get exit signals instead of big shunting signals (see Options.setExitSignalsOnStorage), the map is loaded again by the caller
  * @returns {boolean|null} Whether it changed, null for a value that is not true or false */
 export function setExitSignalsOnStorage(flag){
     if(typeof flag != 'boolean') return null;
@@ -486,7 +486,7 @@ export function setTrainWidth(meters){
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 100;
+const compiledVersion = 103;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
