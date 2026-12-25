@@ -363,19 +363,6 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             func: state => setExitSignalsOnStorageSetting(state),
         },
         {
-            label: 'Diverging track criteria',
-            tooltip: 'What counts as a diverging track. No effect yet',
-            id: 'dropdown_speedIndication',
-            saveState: true,
-            options: [
-                ['diverging', 'If the track is diverging by map data'],
-                ['slowerThanInbound', 'If the route has a lower speed than the inbound track'],
-                ['slowestBranch', 'If the branch has the lowest speed of the switch'],
-            ],
-            state: 'diverging',
-            func: () => {}, // No logic yet. The panel only saves a dropdown that has a func
-        },
-        {
             label: 'Train width (m)',
             tooltip: 'Meters wide a train is. A signal circuit takes an area of this width around its track, and where it ends it must be half of it from every other track. From 1 to 10, one decimal',
             id: 'decimal_trainWidth',
