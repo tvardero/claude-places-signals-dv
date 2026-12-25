@@ -41,7 +41,10 @@ function addSettingEntry(thisSetting, parent, indent=0){
 
     thisSetting.settingType = thisSetting.id.split('_')[0];
     thisSetting.default = thisSetting.state;
+    const defaultState = thisSetting.state;
     if(thisSetting.saveState) thisSetting.state = loadSetting(thisSetting.id, thisSetting.state);
+    // A stored option that has been removed since falls back to the default
+    if(thisSetting.settingType == 'dropdown' && !thisSetting.options.some(option => (Array.isArray(option) ? option[0] : option) == thisSetting.state)) thisSetting.state = defaultState;
     switch(thisSetting.settingType){
         case 'toggle':
             thisSetting.inputElement = document.createElement('input');

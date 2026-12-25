@@ -13,6 +13,7 @@ How the map itself is drawn. Distances are in meters.
 - A grade arrow or speed sign covers a zone of track with the same grade class (and direction) or posted speed. A zone is closed once it passes 700 m.
 - Flat zones get no grade arrow.
 - Grade, length and curvature of each Bezier curve are sampled in 80 steps.
+- The posted speed comes from the curve radius. Named yard tracks and turntables are limited to 50 km/h, except passenger loading (`LP`) tracks. Unnamed yard tracks (`[#]` and passthrough, designation `--`) are not limited. Abandoned yard tracks have 0.
 - Short zones and high speeds only show their sign when zoomed in further. Speed signs above 30 on yard tracks and switches need more zoom too.
 
 ## Yard labels

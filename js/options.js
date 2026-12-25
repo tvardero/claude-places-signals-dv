@@ -81,14 +81,3 @@ export let trainWidth = 3.5;
 export function setTrainWidth(meters){
     trainWidth = meters;
 }
-
-/**
- * What an entry or exit signal shows a speed indication for (set from the settings): 'diverging' (the diverging tracks by the map data on its routes),
- * 'slowerThanInbound' (routes slower than the track at the signal) or 'slowestBranch' (the slower track of each switch on its routes)
- */
-export let speedIndication = 'diverging';
-
-/** Sets when a signal shows a speed indication (from the settings), the logic has to be evaluated again */
-export function setSpeedIndication(rule){
-    speedIndication = rule;
-}

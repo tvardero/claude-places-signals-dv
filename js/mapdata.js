@@ -182,6 +182,15 @@ export function filterToTrack(trackName, trackNum = 0){
     }
 }
 
+/** Speed limit of the yard tracks and turntables, km/h */
+const yardSpeedLimit = 50;
+
+/**
+ * Whether a track is limited to yardSpeedLimit: turntables and named yard tracks, except the passenger loading (usage "LP") ones. The unnamed
+ * yard tracks ([#] and passthrough, designation "--") are not.
+ */
+const isSpeedLimited = track => track.isTurntable || (!!track.yardDesignation && track.yardDesignation != '--' && track.yardUsage != 'LP');
+
 export function addTrack(trackData){
     let newTrack = {
         name: trackData.name,
@@ -235,7 +244,7 @@ export function addTrack(trackData){
         }
         newTrack.curves[i].gradeClass = Utils.gradeToClass(newTrack.curves[i].grade);
         newTrack.curves[i].postedSpeed = Utils.radiusToSpeed(1/newTrack.curves[i].curvature);
-        if(newTrack.isYard || newTrack.isTurntable) newTrack.curves[i].postedSpeed = Math.min(newTrack.curves[i].postedSpeed, 50);
+        if(isSpeedLimited(newTrack)) newTrack.curves[i].postedSpeed = Math.min(newTrack.curves[i].postedSpeed, yardSpeedLimit);
         if(newTrack.isYard && newTrack.yardName == 'Abandoned') newTrack.curves[i].postedSpeed = 0;
 
         newTrack.curves[i].tooltip = [
@@ -474,15 +483,6 @@ export function setShuntingBlockLength(meters){
     return true;
 }
 
-/** Sets when a signal shows a speed indication (see Options.setSpeedIndication), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not one of the rules */
-export function setSpeedIndication(rule){
-    if(!['diverging', 'slowerThanInbound', 'slowestBranch'].includes(rule)) return null;
-    if(rule == Options.speedIndication) return false;
-    Options.setSpeedIndication(rule);
-    return true;
-}
-
 /** Sets the width of a train, in meters (see Options.setTrainWidth), the map is loaded again by the caller
  * @returns {boolean|null} Whether it changed, null for a value that is not a number from 1 to 10 */
 export function setTrainWidth(meters){
@@ -495,7 +495,7 @@ export function setTrainWidth(meters){
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 113;
+const compiledVersion = 117;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
@@ -505,7 +505,7 @@ function compiledKey(){
     return JSON.stringify({
         version: compiledVersion, tracks: railTracks.length, length: Math.round(length),
         blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance, shuntingBlock: Options.shuntingBlockLength, trainWidth: Options.trainWidth,
-        visibility: [Options.visibilityRange, Options.visibilityAngle], repeater: [Options.repeaterDistance, Options.repeaterCount], storageExit: Options.exitSignalsOnStorage, speedIndication: Options.speedIndication,
+        visibility: [Options.visibilityRange, Options.visibilityAngle], repeater: [Options.repeaterDistance, Options.repeaterCount], storageExit: Options.exitSignalsOnStorage,
     });
 }
 
