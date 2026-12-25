@@ -10,7 +10,7 @@ The rules are grouped by [track category](Track-categories): first inside statio
 - **Plain run:** the unbroken stretch of plain circuits, over plain tracks joined end to end, up to a switch, a crossing or what grew from them.
 - **Looks at a dead end:** every way ahead of the signal, through switches too, ends at a track end that touches nothing. A way that loops or runs over more than 40 tracks does not count.
 - **Back-off:** exit and shunting signals placed at the end of a circuit stand 1 m back from it, so they are clear of the switch.
-- Entry and exit signals are drawn without speed bars for now.
+- Entry and exit signals get speed bars from their [speed indication](#speed-indication).
 - **Run order:** the code places Z1, S1 at dead ends of yard exit tracks and D1, W5, entry and repeater, distant and ABS, exit (spurs, posts, yards), the big shunting signals of yard tracks, then service tracks, station track exit signals, and last the small shunting signals. This matters where a rule checks for signals already there.
 
 ### Exit and shunting signals on yard tracks
@@ -125,3 +125,32 @@ These are placed once the entry signals are in their final places.
 1. Repeater I goes the repeater distance (100 m) before the entry signal, only if there is that much plain track with no switch.
 2. It is placed only when the signal **can not be seen** from the visibility range (300 m) before it, or from the far end of the plain track if a switch comes sooner: the angle between the signal's normal and the line to that point is more than the visibility angle (15°).
 3. Repeater II is placed the same way before repeater I, and III before II, up to the repeater count.
+
+# Speed indication
+
+This sets the speed bars of entry and exit signals, after all signals are placed. Speeds are the posted speeds of the map (the "Speed" color mode).
+
+| Speed | Bar | Driver prepares to reduce to |
+|---|---|---|
+| 60 km/h or more | Green | 60 |
+| 40 to 59 km/h | Yellow | 40 |
+| Under 40 km/h | None | 20 or 30 |
+
+What the speed is taken from depends on the "Show speed indication" setting.
+
+## Diverging by map data
+
+1. Only the **first switch ahead** of the signal counts. Later switches and the rest of a post or station are ignored.
+2. A switch entered at its toe offers both branches. A switch entered at a heel counts only when the train is on the diverging branch.
+3. The branch speed is the lower of the switch track and the first track curve after its heel.
+4. A signal **never has both bars**.
+
+## Lowest speed of the branches
+
+The same, but the diverging branch of a switch is the one with the lower speed. With equal speeds, it is the one with the slower curve after the heel. If those are equal too, it is the diverging one by the map data.
+
+## Lower speed than inbound
+
+1. A **route** runs through posts and stations, from the signal to the next signal for the same way (entry, exit, ABS, terminus or S1), or to where it leaves a post. Ways longer than 5000 m with neither are ignored.
+2. A route's speed is the lowest posted speed on the way.
+3. Every route that is slower than the track at the signal asks for its bar, so a signal **can have both**.

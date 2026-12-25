@@ -474,6 +474,15 @@ export function setShuntingBlockLength(meters){
     return true;
 }
 
+/** Sets when a signal shows a speed indication (see Options.setSpeedIndication), the map is loaded again by the caller
+ * @returns {boolean|null} Whether it changed, null for a value that is not one of the rules */
+export function setSpeedIndication(rule){
+    if(!['diverging', 'slowerThanInbound', 'slowestBranch'].includes(rule)) return null;
+    if(rule == Options.speedIndication) return false;
+    Options.setSpeedIndication(rule);
+    return true;
+}
+
 /** Sets the width of a train, in meters (see Options.setTrainWidth), the map is loaded again by the caller
  * @returns {boolean|null} Whether it changed, null for a value that is not a number from 1 to 10 */
 export function setTrainWidth(meters){
@@ -486,7 +495,7 @@ export function setTrainWidth(meters){
 // ---- Compiled signal data, kept in the local storage ----
 
 /** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 106;
+const compiledVersion = 113;
 const compiledStorageKey = 'dvmap_compiled';
 let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
 
@@ -496,7 +505,7 @@ function compiledKey(){
     return JSON.stringify({
         version: compiledVersion, tracks: railTracks.length, length: Math.round(length),
         blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance, shuntingBlock: Options.shuntingBlockLength, trainWidth: Options.trainWidth,
-        visibility: [Options.visibilityRange, Options.visibilityAngle], repeater: [Options.repeaterDistance, Options.repeaterCount], storageExit: Options.exitSignalsOnStorage,
+        visibility: [Options.visibilityRange, Options.visibilityAngle], repeater: [Options.repeaterDistance, Options.repeaterCount], storageExit: Options.exitSignalsOnStorage, speedIndication: Options.speedIndication,
     });
 }
 

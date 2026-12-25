@@ -845,7 +845,8 @@ export function placeDeadEndSigns(stationMap, railTracks){
         const spot = pointAt(railTrack, atEnd ? railTrack.curves.reduce((sum, curve) => sum + curve.length, 0) : 0);
         const direction = atEnd ? spot.direction : {x: -spot.direction.x, z: -spot.direction.z};
         const signalType = isYardDeadEnd(railTrack, ends(railTrack)[atEnd ? 1 : 0]) ? 's1' : 'z1';
-        markers.push({type: 'signal', signalType, position: offsetToRight(spot.position, direction), direction, minZoom: signMinZoom});
+        const marker = {type: 'signal', signalType, position: offsetToRight(spot.position, direction), direction, minZoom: signMinZoom};
+        markers.push(tagged(marker, railTrack, atEnd ? lengthOfTrack(railTrack) : 0));
     }
     return markers;
 }
@@ -937,7 +938,7 @@ export function placeBlockSignals(stationMap, circuits, entryPlaces){
                     marker.signalType = 'abs';
                     if(index == (goesForward ? ends.length - 1 : 0)) marker.state = 'Last (W18)';
                 }
-                markers.push(marker);
+                markers.push(tagged(marker, railTrack, at));
                 markers.push(...placeAhead(circuits, {railTrack, at, entering: goesForward, onTrack: spot.position}, forewarningSpots,
                     level => ({signalType: 'w11a', state: forewarningStates[level - 1]})));
             }
@@ -1015,6 +1016,174 @@ export function placeSmallShuntingSignals(stationMap, circuits, placed){
     return markers;
 }
 
+/** The signals a route ends at: any main signal. Shunting, repeater and distant signals (and signs) do not end one. */
+const routeEndSignals = ['entry', 'exit', 'abs', 'terminus', 's1'];
+
+/** Meters a route is followed at most to the next signal */
+const maxRouteLength = 5000;
+
+/** Km/h from which a route gets the yellow and the green speed bar */
+const yellowBarSpeed = 40;
+const greenBarSpeed = 60;
+
+/** The lowest posted speed of the curves of a track between two places (meters from its start) */
+function lowestSpeed(railTrack, from, to){
+    let offset = 0, lowest = Infinity;
+    for(const curve of railTrack.curves){
+        if(offset + curve.length > from + 0.01 && offset < to - 0.01) lowest = Math.min(lowest, curve.postedSpeed);
+        offset += curve.length;
+    }
+    return lowest;
+}
+
+
+/**
+ * The switch tracks that count as diverging branches, and their speed: the lowest posted speed of the track and of the first curve after its heel. A switch is a through and a diverging
+ * track that start at the same point, the toe.
+ * - 'diverging': the diverging track by the map data.
+ * - 'slowestBranch': the track with the lower speed. With equal speeds, the one whose curve after the heel is slower (the slowest of them when several
+ *   follow), and with equal speeds there too the diverging one by the map data.
+ * @returns {Map} railTrack -> speed
+ */
+function divergingBranches(circuits){
+    const tracksAt = tracksAtOf(circuits);
+    /** The posted speed of the first curve after the heel (the end of a switch track) */
+    const speedAfter = railTrack => {
+        const heel = endPointsOf(railTrack)[1];
+        return Math.min(Infinity, ...(tracksAt.get(heel) ?? []).filter(other => other != railTrack)
+            .map(other => other.curves[endPointsOf(other)[0] == heel ? 0 : other.curves.length - 1].postedSpeed));
+    };
+    const speedOf = railTrack => Math.min(lowestSpeed(railTrack, 0, lengthOfTrack(railTrack)), speedAfter(railTrack));
+    const throughAt = new Map(); // toe -> the through track of the switch there
+    const diverging = [];
+    for(const railTrack of circuits.keys()){
+        if(!railTrack.isJunction) continue;
+        if(/\[track through\]/.test(railTrack.name)) throughAt.set(endPointsOf(railTrack)[0], railTrack);
+        else diverging.push(railTrack);
+    }
+    const branches = new Map();
+    for(const track of diverging){
+        let branch = track;
+        const through = throughAt.get(endPointsOf(track)[0]);
+        if(through && Options.speedIndication == 'slowestBranch'
+            && (speedOf(through) - speedOf(track) || speedAfter(through) - speedAfter(track) || 0) < 0) branch = through;
+        branches.set(branch, speedOf(branch));
+    }
+    return branches;
+}
+
+/** The nearest of the signals a route ends at that stands ahead on a track and faces the way given, as meters from the start of the track, or null */
+function signalAhead(ends, railTrack, at, forward){
+    const ahead = (ends.get(railTrack) ?? []).filter(end => end.forward == forward && (forward ? end.at > at + 1 : end.at < at - 1));
+    return ahead.length ? (forward ? Math.min : Math.max)(...ahead.map(end => end.at)) : null;
+}
+
+/** The point a train reaches at the end of a track, and the tracks it can go on to: a switch entered at a heel leads to the toe only */
+function onward(circuits, railTrack, forward){
+    const point = endPointsOf(railTrack)[forward ? 1 : 0];
+    const here = tracksAtOf(circuits).get(point) ?? [];
+    const atToe = here.filter(other => other.isJunction).length >= 2;
+    return here.filter(other => other != railTrack && !(railTrack.isJunction && atToe && other.isJunction))
+        .map(next => ({railTrack: next, forward: endPointsOf(next)[0] == point}));
+}
+
+/**
+ * The speeds of the routes from a signal through posts and stations: to the next signal that faces the same way, or to where the route leaves a post.
+ * A switch entered at its toe leads to both heels. A way with neither within maxRouteLength meters is not a route.
+ * @returns {number[]} The lowest posted speed of every route
+ */
+function routeSpeeds(circuits, ends, posts, start){
+    const speeds = [];
+    const seen = new Set();
+    const queue = [{...start, speed: Infinity, length: 0}];
+    for(let i=0; i<queue.length; i++){
+        const {railTrack, at, forward, speed, length} = queue[i];
+        const signal = signalAhead(ends, railTrack, at, forward);
+        const stop = signal ?? (forward ? lengthOfTrack(railTrack) : 0);
+        const from = Math.min(at, stop), to = Math.max(at, stop);
+        const lowest = Math.min(speed, lowestSpeed(railTrack, from, to));
+        if(signal !== null){
+            speeds.push(lowest);
+            continue;
+        }
+        if(length + to - from > maxRouteLength) continue;
+        for(const next of onward(circuits, railTrack, forward)){
+            if(posts.has(railTrack) && !posts.has(next.railTrack)){
+                speeds.push(lowest); // out of the post
+                continue;
+            }
+            const key = `${next.railTrack.name}#${next.railTrack.number}|${next.forward}|${lowest}`;
+            if(seen.has(key)) continue;
+            seen.add(key);
+            queue.push({...next, at: next.forward ? 0 : lengthOfTrack(next.railTrack), speed: lowest, length: length + to - from});
+        }
+    }
+    return speeds;
+}
+
+/**
+ * The speeds of the diverging branches of the first switch ahead of a signal, the other switches are not looked at. A switch entered at its toe offers
+ * both heels, one entered at a heel only the track the train is on.
+ * @param {Map} branches Switch track -> its speed, of the tracks that count as the diverging branch
+ * @returns {number[]} One speed, or none when the train can not go over a diverging branch there, or another signal comes first
+ */
+function firstBranchSpeeds(circuits, ends, branches, start){
+    const seen = new Set();
+    let {railTrack, at, forward} = start;
+    while(!seen.has(railTrack)){
+        seen.add(railTrack);
+        if(signalAhead(ends, railTrack, at, forward) !== null) return [];
+        const next = onward(circuits, railTrack, forward);
+        const switchTracks = next.filter(item => item.railTrack.isJunction);
+        if(switchTracks.length) return switchTracks.filter(item => branches.has(item.railTrack)).map(item => branches.get(item.railTrack));
+        if(next.length != 1) return [];
+        ({railTrack, forward} = next[0]);
+        at = forward ? 0 : lengthOfTrack(railTrack);
+    }
+    return [];
+}
+
+/**
+ * Speed indication: the speed bars of the entry and exit signals. A speed asks for the green bar from greenBarSpeed km/h, for the yellow one from
+ * yellowBarSpeed up to that, and for none below. By the speed indication setting:
+ * 1. 'diverging' and 'slowestBranch': only the first switch ahead of the signal counts (see firstBranchSpeeds), by the speed of its diverging branch
+ *    (see divergingBranches for which track that is). So a signal has one bar at most.
+ * 2. 'slowerThanInbound': every route through posts and stations (see routeSpeeds) that is slower than the track at the signal asks for a bar by its
+ *    speed, so a signal can have both.
+ * @param {Object} stationMap The result of StationMap.evaluate
+ * @param {Map} circuits The result of SignalCircuits.evaluate
+ * @param {Array} markers Every marker, the states of the entry and exit ones are set
+ */
+export function setSpeedIndications(stationMap, circuits, markers){
+    const forwardOf = marker => {
+        const direction = pointAt(marker.place.railTrack, marker.place.at).direction;
+        return direction.x * marker.direction.x + direction.z * marker.direction.z > 0;
+    };
+    const ends = new Map(); // track -> [{at, forward}] of the signals a route ends at
+    for(const marker of markers){
+        if(!marker.place || !routeEndSignals.includes(marker.signalType)) continue;
+        (ends.get(marker.place.railTrack) ?? ends.set(marker.place.railTrack, []).get(marker.place.railTrack)).push({at: marker.place.at, forward: forwardOf(marker)});
+    }
+    const byInbound = Options.speedIndication == 'slowerThanInbound';
+    const posts = new Set(stationMap?.postTracks ?? []);
+    const branches = byInbound ? new Map() : divergingBranches(circuits);
+    for(const marker of markers){
+        if(!marker.place || (marker.signalType != 'entry' && marker.signalType != 'exit')) continue;
+        const {railTrack, at} = marker.place;
+        const start = {railTrack, at, forward: forwardOf(marker)};
+        let speeds;
+        if(byInbound){
+            const inbound = lowestSpeed(railTrack, at - 0.5, at + 0.5);
+            speeds = routeSpeeds(circuits, ends, posts, start).filter(speed => speed < inbound);
+        }else{
+            speeds = firstBranchSpeeds(circuits, ends, branches, start);
+        }
+        const green = speeds.some(speed => speed >= greenBarSpeed);
+        const yellow = speeds.some(speed => speed >= yellowBarSpeed && speed < greenBarSpeed);
+        marker.state = green && yellow ? 'green and yellow bars' : green ? 'green bar' : yellow ? 'yellow bar' : 'no bars';
+    }
+}
+
 /**
  * Places the signs and signals on the circuits.
  * @param {Object} stationMap The result of StationMap.evaluate
@@ -1029,5 +1198,7 @@ export function evaluate(stationMap, circuits, railTracks = []){
     markers.push(...placeBigShuntingSignals(stationMap, circuits, railTracks, markers));
     markers.push(...placeStationExitSignals(stationMap, circuits, markers));
     // The small shunting signals come last: they only go where a switch of a station has no signal yet
-    return [...markers, ...placeSmallShuntingSignals(stationMap, circuits, markers)];
+    const all = [...markers, ...placeSmallShuntingSignals(stationMap, circuits, markers)];
+    setSpeedIndications(stationMap, circuits, all);
+    return all;
 }

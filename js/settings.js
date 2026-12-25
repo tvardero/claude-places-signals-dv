@@ -83,6 +83,11 @@ function setShuntingBlockLengthSetting(meters){
     return true;
 }
 
+/** Applies the speed indication rule from the settings, the map is loaded again when it changed */
+function setSpeedIndicationSetting(rule){
+    if(MapData.setSpeedIndication(rule)) reloadSignalGroups();
+}
+
 /** Applies the train width from the settings, the map is loaded again when it changed */
 function setTrainWidthSetting(meters){
     const changed = MapData.setTrainWidth(meters);
@@ -361,6 +366,19 @@ export function createSettingEntries({resetSettingEntry, updateAllTabs}){
             saveState: true,
             state: false,
             func: state => setExitSignalsOnStorageSetting(state),
+        },
+        {
+            label: 'Show speed indication',
+            tooltip: 'When an entry or exit signal shows a speed indication (speed bars): what on the routes to the next signal counts as a reduced speed',
+            id: 'dropdown_speedIndication',
+            saveState: true,
+            options: [
+                ['diverging', 'If the track is diverging by map data'],
+                ['slowerThanInbound', 'If the route has a lower speed than the inbound track'],
+                ['slowestBranch', 'If the branch has the lowest speed of the switch'],
+            ],
+            state: 'diverging',
+            func: state => setSpeedIndicationSetting(state),
         },
         {
             label: 'Train width (m)',
