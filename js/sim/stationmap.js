@@ -87,10 +87,10 @@ export class StationMap {
     }
 
     /**
-     * The mainline is the tracks sorted as mainline, the posts, and the outbound, passenger and passthrough tracks, with
-     * the storage tracks if trains are to depart from them. A track of these in a station, with no way over the mainline to
-     * a station entry from either side, then gets from each side the shortest way to every station exit. Last comes every way through a
-     * station from one of its entries to another, or back to the same one.
+     * The mainline is the tracks sorted as mainline, the posts, and the passenger and passthrough tracks. A track of these
+     * in a station, with no way over the mainline to a station entry from either side, then gets from each side the shortest
+     * way to every station exit. Last comes every way through a station from one of its entries to another, or back to the
+     * same one.
      */
     findMainline(){
         this.tracks.forEach((info, t) => {
