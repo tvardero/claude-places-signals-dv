@@ -14,6 +14,9 @@ The "Signal dump" tab draws a `SignalDump.json` of the
 the station, yard or post of every track. In the game press "Dump signal placement" in the mod's options, then choose the file in the
 tab or drop it on the map. Pick the track layout in the settings that matches the save.
 
+"Compare the two" shows the simulation with the loaded dump, uploaded signals in magenta and simulated ones in yellow, and
+counts those in both (within 30 m and facing the same way). Distants are left out.
+
 "Simulated placement" in the same tab runs a JavaScript copy of the mod's station map (`js/sim/`, taken from mod commit 066c2a5
 and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. Signals
 (`js/sim/signals.js`) outside stations are placed before every post entry, at both ends of post roads that hold

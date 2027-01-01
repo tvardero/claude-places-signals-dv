@@ -127,6 +127,7 @@
                         <hr>
                         <div><label><input type="radio" name="dumpMode" value="dump"> Loaded signal dump</label></div>
                         <div><label><input type="radio" name="dumpMode" value="simulation"> Simulated placement</label></div>
+                        <div><label><input type="radio" name="dumpMode" value="compare"> Compare the two</label></div>
                         <hr>
                         <div id="dumpControls">
                             <div class="quiet">SignalDump.json of the mod.</div>
@@ -140,6 +141,10 @@
                             <button id="simulationRun" class="directionButton">Run again</button>
                         </div>
                         <div id="dumpStatus" class="quiet"></div>
+                        <div id="compareKey">
+                            <div><label><input id="dumpLayer_simulated" type="checkbox"> <span class="dumpSwatch" style="background:#ffe000"></span> Simulated</label></div>
+                            <div><label><input id="dumpLayer_uploaded" type="checkbox"> <span class="dumpSwatch" style="background:#ff40ff"></span> Uploaded</label></div>
+                        </div>
                         <hr>
                         <div><label><input id="dumpLayer_signals" type="checkbox"> Signals</label></div>
                         <div><label><input id="dumpLayer_distants" type="checkbox"> Distant signals</label></div>

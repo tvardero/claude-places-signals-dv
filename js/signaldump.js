@@ -6,6 +6,7 @@
  */
 
 import * as MapData from './mapdata.js';
+import {compare} from './compare.js';
 import {simulate} from './sim/simulate.js';
 import {variables} from './sim/variables.js';
 
@@ -29,6 +30,8 @@ const iconZoom = 0.45;
 /** Below this zoom the places without a signal are not drawn. */
 const skippedZoom = 0.25;
 const problemRadius = 12;
+/** Colours of the signals when a dump is compared with the simulation. */
+const sourceColors = {simulation: '#ffe000', dump: '#ff40ff'};
 /** Screen pixels around the cursor that still count as pointing at something. */
 const hoverPixels = 10;
 
@@ -48,7 +51,7 @@ const variableLabels = {
     mastOffset: 'Mast offset from train width, m',
     dwarfOffset: 'Dwarf offset from train width, m',
 };
-const layers = {signals: true, distants: true, problems: true, skipped: false, map: true, mainline: true};
+const layers = {signals: true, simulated: true, uploaded: true, distants: true, problems: true, skipped: false, map: true, mainline: true};
 
 let dump = null;
 let mode = localStorage.getItem(modeKey) ?? 'dump';
@@ -66,8 +69,9 @@ export function initialize(){
         file.value = '';
     });
     document.getElementById('dumpClear').addEventListener('click', () => {
-        setDump(null);
         localStorage.removeItem(storageKey);
+        if(mode == 'compare') show();
+        else setDump(null);
     });
 
     for(const radio of document.querySelectorAll('input[name="dumpMode"]')){
@@ -136,8 +140,9 @@ export function setTrackData(file){
 function setMode(value){
     mode = value;
     localStorage.setItem(modeKey, mode);
-    document.getElementById('dumpControls').style.display = mode == 'dump' ? '' : 'none';
-    document.getElementById('simulationControls').style.display = mode == 'simulation' ? '' : 'none';
+    document.getElementById('dumpControls').style.display = mode == 'simulation' ? 'none' : '';
+    document.getElementById('simulationControls').style.display = mode == 'dump' ? 'none' : '';
+    document.getElementById('compareKey').style.display = mode == 'compare' ? '' : 'none';
     show();
 }
 
@@ -165,12 +170,26 @@ async function show(){
         await new Promise(resolve => setTimeout(resolve, 30));
         if(current != request) return;
         const result = simulate(trackData, passengerJobs, pois);
-        setDump(prepare(result));
-        setStatus('Signal placement is archived: the simulation shows the station map only.');
+        if(mode == 'compare') showComparison(result);
+        else setDump(prepare(result));
     }catch(error){
         console.error(error);
         setStatus(`The simulation failed: ${error.message}`);
     }
+}
+
+/** The simulation's map and conflicts, with its signals and those of the loaded dump. */
+function showComparison(result){
+    const stored = localStorage.getItem(storageKey);
+    if(!stored){
+        setDump(prepare(result));
+        setStatus('Choose a SignalDump.json to compare with.');
+        return;
+    }
+
+    const {signals, paired, simulationOnly, dumpOnly} = compare(result.signals, parse(stored).signals);
+    setDump(prepare({...result, signals}));
+    setStatus(`${paired} in both, ${simulationOnly} only simulated, ${dumpOnly} only uploaded.`);
 }
 
 function setStatus(text){
@@ -178,19 +197,22 @@ function setStatus(text){
 }
 
 async function openFile(file){
-    if(mode != 'dump'){
+    if(mode == 'simulation'){
         document.querySelector('input[name="dumpMode"][value="dump"]').checked = true;
         setMode('dump');
     }
     try{
         const text = await file.text();
-        setDump(parse(text));
+        const parsed = parse(text);
+        if(mode == 'dump') setDump(parsed);
         try{
             localStorage.setItem(storageKey, text);
         }catch(error){
             localStorage.removeItem(storageKey);
             console.log('The signal dump is too large to keep for the next visit', error);
+            if(mode == 'compare') throw new Error('it is too large to keep for comparing');
         }
+        if(mode == 'compare') show();
     }catch(error){
         setStatus(`Could not read ${file.name}: ${error.message}`);
     }
@@ -338,7 +360,8 @@ export function drawMarkers(ctx){
 }
 
 function shownSignals(){
-    return dump.signals.filter(signal => layers[signal.kind == 'distant' ? 'distants' : 'signals']);
+    return dump.signals.filter(signal => layers[signal.kind == 'distant' ? 'distants' : 'signals']
+        && (signal.source === undefined || layers[signal.source == 'dump' ? 'uploaded' : 'simulated']));
 }
 
 /**
@@ -347,10 +370,12 @@ function shownSignals(){
  */
 function drawSignal(ctx, signal, x, y){
     const view = MapData.view;
-    const color = {dwarf: '#40e0ff', distant: '#ff70c0'}[signal.kind] ?? '#ffb020';
+    const color = sourceColors[signal.source] ?? {dwarf: '#40e0ff', distant: '#ff70c0'}[signal.kind] ?? '#ffb020';
 
     ctx.save();
     ctx.translate(x, y);
+    // In a comparison both show through where they stand on the same spot.
+    if(signal.source !== undefined) ctx.globalAlpha = 0.4;
     ctx.fillStyle = color;
     ctx.strokeStyle = '#000';
 
@@ -430,7 +455,7 @@ export function tooltip(cursorX, cursorY){
         signal.trackBefore === undefined ? null : `Track before it: ${signal.trackBefore} m`,
         signal.note === undefined ? null : `Note: ${escape(signal.note)}`,
         signal.gameName === undefined ? null : `DV Signals name: ${escape(signal.gameName ?? '?')}`,
-    ].filter(line => line).join('\n') + movedText(signal);
+    ].filter(line => line).join('\n') + movedText(signal) + sourceText(signal);
 
     const skipped = layers.skipped && view.scale >= skippedZoom ? nearest(dump.skipped) : null;
     if(skipped) return `<h2>No signal</h2>${escape(skipped.reason)}\nTrack: ${escape(skipped.track)}${skipped.junction === undefined ? '' : `\nJunction: ${escape(skipped.junction)}, port ${skipped.port}`}`;
@@ -444,6 +469,11 @@ export function tooltip(cursorX, cursorY){
         track.post >= 0 ? `Post: P${track.post+1}` : null,
         `Mainline: ${track.mainline ? 'yes' : 'no'}`,
     ].filter(line => line).join('\n');
+}
+
+function sourceText(signal){
+    if(signal.source === undefined) return '';
+    return signal.source == 'dump' ? '\nUploaded' : '\nSimulated';
 }
 
 function problemsAt(x, z, radius){
