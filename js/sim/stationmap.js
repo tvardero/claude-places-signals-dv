@@ -201,12 +201,12 @@ export class StationMap {
 
     /**
      * The tracks of all ways from a station entry, where the station ends and the mainline outside it starts, to a station
-     * entry, without reversing. Of the named yard tracks, only those already on the mainline and those of A yards are
-     * run over. A way may not use a track twice.
+     * entry, without reversing. Of the named yard tracks, only those already on the mainline and the loading tracks of
+     * A yards are run over. A way may not use a track twice.
      */
     tracksBetweenEntries(){
         const open = t => StationMap.inStation(this.tracks[t])
-            && (!this.isNamedYard(t) || this.tracks[t].mainline || this.isExtraYard(t));
+            && (!this.isNamedYard(t) || this.tracks[t].mainline || (this.isExtraYard(t) && this.parsed[t].usage == 'L'));
         const found = new Set();
         const way = new Set();
         /** Follows every way on from this track, which is left by this node. */
