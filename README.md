@@ -15,7 +15,8 @@ the station, yard or post of every track. In the game press "Dump signal placeme
 tab or drop it on the map. Pick the track layout in the settings that matches the save.
 
 "Compare the two" shows the simulation with the loaded dump, uploaded signals in magenta and simulated ones in yellow, and
-counts those in both (within 30 m and facing the same way). Distants are left out.
+counts those in both (within 30 m and facing the same way). Distants and intermediate signals pair with their own kind; the
+mod's dump does not say which way they face.
 
 "Simulated placement" in the same tab runs a JavaScript copy of the mod's station map (`js/sim/`, taken from mod commit 066c2a5
 and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. Signals
@@ -23,7 +24,8 @@ and changed since) on the map's track data. It is a throwaway to try out rules a
 a train, and at every station entry; spurs have none. A signal is then dropped if the track before it is shorter than a
 minimal block (entry signals) or a train (inside posts). Inside stations, mainline yard and passthrough tracks, mainline
 switches, exits onto the mainline and rail crossings are signalled; off the mainline the signals are dwarfs. Red circles mark where these rules cannot be met or work against
-each other. The mod's older placement is archived on
+each other. Distants and intermediate (ABS) signals of the open line
+(`js/sim/blocks.js`) are a copy of the mod's `BlockPlanner.cs`, with 3 or 4 state block signalling chosen in the tab. The mod's older placement is archived on
 `archive/us-signal-placement`, and its mainline detection is archived on `archive/us-mainline`; for now the mainline is the open line, the posts and the passenger and
 passthrough tracks, and every way between station entries. The numbers are set in the
 tab and their defaults are in `js/sim/variables.js`.

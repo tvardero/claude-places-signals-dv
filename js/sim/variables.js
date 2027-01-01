@@ -11,8 +11,12 @@ export const variables = {
     visibilityRange: 200,
     /** Degrees. Not used yet. */
     visibilityAngle: 15,
-    distantMinDistance: 600,
-    distantMaxDistance: 200,
+    /** The closest a distant may stand to its signal, and to any signal behind it. */
+    distantMinDistance: 200,
+    /** How far before its signal a distant stands, if there is room. */
+    distantMaxDistance: 600,
+    /** 3 or 4: how many states block signalling has. With 4, inner blocks may be half a minimal block long. */
+    absStates: 3,
     /** The braking distance of a train. */
     minBlockLength: 600,
     /** Longer blocks are to be split for ABS. */

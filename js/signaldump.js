@@ -104,6 +104,16 @@ export function initialize(){
             show();
         });
     }
+    const states = document.getElementById('simulationAbsStates');
+    const statesKey = 'dvmap_simulation_absStates';
+    const storedStates = localStorage.getItem(statesKey);
+    if(storedStates == '3' || storedStates == '4') variables.absStates = Number(storedStates);
+    states.value = variables.absStates;
+    states.addEventListener('change', () => {
+        variables.absStates = Number(states.value);
+        localStorage.setItem(statesKey, states.value);
+        show();
+    });
     document.getElementById('simulationRun').addEventListener('click', show);
 
     const container = document.getElementById('mapContainer');
@@ -238,7 +248,10 @@ function prepare(data){
         if(track.post >= 0) accumulate(posts, `P${track.post+1}`, track);
     }
 
-    return {signals: data.signals, skipped: data.skipped ?? [], problems: data.problems ?? [], tracks, labels: [...centers(stations), ...centers(posts)]};
+    // The mod writes distants and intermediate signals apart, without the way they face.
+    const signals = [...data.signals, ...data.blockSignals ?? []];
+
+    return {signals, skipped: data.skipped ?? [], problems: data.problems ?? [], tracks, labels: [...centers(stations), ...centers(posts)]};
 }
 
 function accumulate(groups, name, track){
@@ -370,7 +383,7 @@ function shownSignals(){
  */
 function drawSignal(ctx, signal, x, y){
     const view = MapData.view;
-    const color = sourceColors[signal.source] ?? {dwarf: '#40e0ff', distant: '#ff70c0'}[signal.kind] ?? '#ffb020';
+    const color = sourceColors[signal.source] ?? {dwarf: '#40e0ff', distant: '#ff70c0', intermediate: '#a0ff60'}[signal.kind] ?? '#ffb020';
 
     ctx.save();
     ctx.translate(x, y);
@@ -379,7 +392,8 @@ function drawSignal(ctx, signal, x, y){
     ctx.fillStyle = color;
     ctx.strokeStyle = '#000';
 
-    if(view.scale < iconZoom){
+    // Without a heading there is no way to turn the symbol.
+    if(view.scale < iconZoom || signal.heading === undefined){
         ctx.lineWidth = view.pixelRatio;
         ctx.beginPath();
         ctx.arc(0, 0, 3*view.pixelRatio, 0, Math.PI*2);
@@ -444,7 +458,7 @@ export function tooltip(cursorX, cursorY){
     if(problem.length) return `<h2>Rule conflict</h2>${problem.map(p => escape(p.text)).join('\n')}`;
 
     const signal = nearest(shownSignals());
-    if(signal?.kind == 'distant') return `<h2>${escape(signal.name)}</h2>Distant, ${escape(signal.rule)}${movedText(signal)}`;
+    if(signal?.kind == 'distant' || signal?.kind == 'intermediate') return blockText(signal) + sourceText(signal);
     if(signal) return [
         `<h2>${escape(signal.name)}</h2>${signal.kind == 'dwarf' ? 'Dwarf' : 'Mast'}, ${signal.heads} head${signal.heads == 1 ? '' : 's'}${signal.restricting ? ', restricting' : ''}`,
         `Track: ${escape(signal.track)}`,
@@ -469,6 +483,19 @@ export function tooltip(cursorX, cursorY){
         track.post >= 0 ? `Post: P${track.post+1}` : null,
         `Mainline: ${track.mainline ? 'yes' : 'no'}`,
     ].filter(line => line).join('\n');
+}
+
+/** About a distant or an intermediate signal. */
+function blockText(signal){
+    const distant = signal.kind == 'distant';
+    // A dump has only the kind and the name, whose last part is the number plate.
+    const number = signal.number ?? (distant ? undefined : String(signal.name).split(' ').pop());
+    return [
+        `<h2>${escape(signal.name)}</h2>${distant ? 'Distant' : 'Intermediate signal (ABS)'}`,
+        number === undefined ? null : `Number plate: ${escape(number)}`,
+        signal.track === undefined ? null : `Track: ${escape(signal.track)}`,
+        signal.rule === undefined ? null : `Rule: ${escape(signal.rule)}`,
+    ].filter(line => line).join('\n') + movedText(signal);
 }
 
 function sourceText(signal){

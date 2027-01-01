@@ -19,11 +19,13 @@
  *   it leads to a dead end or trains run at medium speed or less up to the next signal.
  * - Anywhere, a signal with another for the same direction behind it on the track, with no switch between and within
  *   the length its check looks at, is dropped.
+ * Distants and intermediate signals of the open line are added last, by blocks.js.
  * Places where these rules cannot be met, or work against each other, are returned as problems.
  */
 
 import {StationMap} from './stationmap.js';
-import {findCrossings} from './layout.js';
+import {findCrossings, distance as between} from './layout.js';
+import {placeBlockSignals} from './blocks.js';
 import {mastWidth, dwarfWidth} from './variables.js';
 
 /** How far past the place a signal protects tracks count as the way ahead, not as ones to stay clear of. */
@@ -584,5 +586,17 @@ export function placeSignals(map){
     // Several ways back can end at the same place.
     const once = list => [...new Map(list.map(x => [`${x.reason ?? x.text},${Math.round(x.x)},${Math.round(x.z)}`, x])).values()];
 
-    return {signals: all.map(s => s.signal), skipped: once(dropped), problems: once(problems)};
+    // The signals of the open line: distants and intermediate ones.
+    const homes = all.map(s => {
+        const at = pointBefore(s.t, s.to, s.d);
+        const points = layout.tracks[s.t].points;
+        let point = 0;
+        for(let i=1; i<points.length; i++){
+            if(between(points[i], at) < between(points[point], at)) point = i;
+        }
+        return {...s, point, away: map.ends[s.t][0] == s.to};
+    });
+    const blocks = placeBlockSignals(map, homes, near);
+
+    return {signals: [...all.map(s => s.signal), ...blocks], skipped: once(dropped), problems: once(problems)};
 }
