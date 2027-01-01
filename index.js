@@ -7,7 +7,6 @@ import {Color} from './js/colorlib.js';
 import * as Config from './config.js';
 import * as MapData from './js/mapdata.js';
 import * as Legend from './legend.js';
-import * as SignalIcons from './js/signalicons.js';
 import * as Directions from './js/directions.js';
 
 const mapContainer = document.getElementById('mapContainer');
@@ -36,26 +35,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     tooltipSetup();
 });
 
-/** The map load in progress (or the last one), the next load starts after it */
-let mapLoading = Promise.resolve();
-
-/**
- * Loads the map. Loads never overlap: two at once (the settings ask for one at start-up, twice on a first visit) both clear the map
- * before either adds its tracks, and the tracks are on the map twice.
- */
-export function LoadMap(shopData, trackData, poiData){
-    const loading = mapLoading.then(() => loadMapNow(shopData, trackData, poiData));
-    mapLoading = loading.catch(() => {});
-    return loading;
-}
-
-async function loadMapNow(shopData, trackData, poiData){
+export async function LoadMap(shopData, trackData, poiData){
     MapData.reset();
     
     await loadShopData(shopData);
     await loadTrackData(trackData);
     await loadPoiData(poiData);
-    MapData.addSignalPreview();
 
     MapData.sortMarkers();
     MapData.matrix.initialize();
@@ -332,21 +317,6 @@ export function redrawMap(){
             );
             mapctx.strokeStyle = curve.color;
             mapctx.stroke();
-            // Parts of the curve painted a different color, see MapData.paintCurveRange
-            for(const segment of curve.segments ?? []){
-                mapctx.beginPath();
-                mapctx.moveTo(MapData.view.convertX(segment.start.x), MapData.view.convertY(segment.start.z));
-                mapctx.bezierCurveTo(
-                    MapData.view.convertX(segment.h1.x),
-                    MapData.view.convertY(segment.h1.z),
-                    MapData.view.convertX(segment.h2.x),
-                    MapData.view.convertY(segment.h2.z),
-                    MapData.view.convertX(segment.end.x),
-                    MapData.view.convertY(segment.end.z)
-                );
-                mapctx.strokeStyle = segment.color;
-                mapctx.stroke();
-            }
         }
     }
     let curSprite;
@@ -494,33 +464,6 @@ export function redrawMap(){
                 mapctx.stroke();
                 mapctx.fillStyle = '#000';
                 mapctx.fillText(marker.name, markerX - 0.5*tempMeasure.width, markerY + 0.5*tempMeasure.height);
-                break;
-            case 'circuitArea': {
-                // Debug: the area every circuit piece takes, curved with the track
-                if(!(MapData.layers['circuitAreas'] && MapData.layers.signage) || MapData.view.scale < marker.minZoom) break;
-                const bounds = marker.bounds;
-                const x0 = MapData.view.convertX(bounds.minX), x1 = MapData.view.convertX(bounds.maxX);
-                const y0 = MapData.view.convertY(bounds.maxZ), y1 = MapData.view.convertY(bounds.minZ);
-                if(x1 < 0 || x0 > mapCanvas.width || y1 < 0 || y0 > mapCanvas.height) break;
-                mapctx.beginPath();
-                marker.points.forEach((point, i) => {
-                    const x = MapData.view.convertX(point.x), y = MapData.view.convertY(point.z);
-                    if(i == 0) mapctx.moveTo(x, y); else mapctx.lineTo(x, y);
-                });
-                mapctx.closePath();
-                mapctx.fillStyle = marker.color + '66';
-                mapctx.strokeStyle = marker.stroke ?? '#f0f';
-                mapctx.lineWidth = 1*MapData.view.pixelRatio;
-                mapctx.lineJoin = 'round';
-                mapctx.fill();
-                mapctx.stroke();
-                break;
-            }
-            case 'signal':
-                const signalLayer = (marker.signalType.endsWith('Shunting') || marker.signalType == 'shuntingLimit') ? 'shuntingSignals' : (marker.signalType == 'z1' || marker.signalType == 'd1') ? 'trackEndSigns' : marker.signalType == 'repeater' ? 'repeaterSignals' : (marker.signalType == 'distant' || marker.signalType == 'w11a' || marker.signalType.startsWith('abs')) ? 'absSignals' : 'mainSignals';
-                if(!MapData.layers[signalLayer] || !MapData.layers.signage) break;
-                marker.visible = true;
-                SignalIcons.drawSignalIcon(mapctx, marker.signalType, markerX, markerY, 52*MapData.view.pixelRatio, marker.state, marker.direction ? Math.atan2(marker.direction.x, marker.direction.z) : 0);
                 break;
             case 'demonstratorSpawn':
                 if(!(MapData.layers.demonstratorExact && MapData.layers.poi)) break;

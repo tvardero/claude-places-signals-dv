@@ -1,21 +1,12 @@
 'use strict';
 
-import * as SignalIcons from './signalicons.js';
 import * as Vector from './vectorlib.js';
 import * as Bezier from './bezierlib.js';
 import * as Utils from './utillib.js';
 import {Color} from './colorlib.js';
 import * as Config from './../config.js';
-import * as StationMap from './stationmap.js';
-import * as Options from './options.js';
-import * as SignalCircuits from './signalcircuits.js';
-import * as SignalPlacement from './signalplacement.js';
 
 export let railTracks = [];
-/** Name of the loaded track data file */
-
-/** Result of the last signal logic evaluation: {yards, serviceTracks, extraYardTracks, stationTracks, postTracks} */
-export let stationMap = {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], shuntingLimitSigns: [], shuntingLimitRanges: new Map()};
 export let markers = [];
 export let dynamicMarkers = [];
 
@@ -109,7 +100,6 @@ export let layers = {};
 
 export function reset(){
     railTracks = [];
-    uniqueTrackNames = {}; // the numbers of the tracks start from 0 again, they identify a track
     markers = [];
     Shops = {Common:[]};
 }
@@ -182,15 +172,6 @@ export function filterToTrack(trackName, trackNum = 0){
     }
 }
 
-/** Speed limit of the yard tracks and turntables, km/h */
-const yardSpeedLimit = 50;
-
-/**
- * Whether a track is limited to yardSpeedLimit: turntables and named yard tracks, except the passenger loading (usage "LP") ones. The unnamed
- * yard tracks ([#] and passthrough, designation "--") are not.
- */
-const isSpeedLimited = track => track.isTurntable || (!!track.yardDesignation && track.yardDesignation != '--' && track.yardUsage != 'LP');
-
 export function addTrack(trackData){
     let newTrack = {
         name: trackData.name,
@@ -244,7 +225,7 @@ export function addTrack(trackData){
         }
         newTrack.curves[i].gradeClass = Utils.gradeToClass(newTrack.curves[i].grade);
         newTrack.curves[i].postedSpeed = Utils.radiusToSpeed(1/newTrack.curves[i].curvature);
-        if(isSpeedLimited(newTrack)) newTrack.curves[i].postedSpeed = Math.min(newTrack.curves[i].postedSpeed, yardSpeedLimit);
+        if(newTrack.isYard || newTrack.isTurntable) newTrack.curves[i].postedSpeed = Math.min(newTrack.curves[i].postedSpeed, 50);
         if(newTrack.isYard && newTrack.yardName == 'Abandoned') newTrack.curves[i].postedSpeed = 0;
 
         newTrack.curves[i].tooltip = [
@@ -386,243 +367,7 @@ export function addShopItem(itemData){
     }
 }
 
-/** Preview: every signal icon in a row north of Steel Mill, until real placement exists. Needs the POIs loaded. */
-export function addSignalPreview(){
-    const smStation = markers.find(marker => marker.type == 'station' && marker.shorthand == 'SM');
-    if(smStation){
-        let previewIndex = 0;
-        for(const [signalType, signalName] of Object.entries(SignalIcons.signalTypes)){
-            for(const state of SignalIcons.signalStates[signalType] ?? [undefined]){
-                markers.push({
-                    type: 'signal',
-                    signalType: signalType,
-                    state: state,
-                    position: {x: smStation.position.x + (previewIndex - 5)*90, y: smStation.position.y, z: smStation.position.z - 80},
-                    minZoom: 0.3,
-                    tooltip: `<h2>${signalName}</h2>${state ? "State: "+state : ""}`,
-                    tooltipHitzone: {radius: 14},
-                });
-                previewIndex++;
-            }
-        }
-    }
-}
-
-/** Sets the minimal or the maximal block length, in meters (see Options.setBlockLengths), the map is loaded again by the caller
- * @param {'min'|'max'} which
- * @returns {boolean|null} Whether anything changed, null for a value that is not a whole number of 1 or more */
-export function setBlockLength(which, meters){
-    if(!Number.isInteger(meters) || meters < 1) return null;
-    const min = which == 'min' ? meters : Options.minBlockLength;
-    const max = which == 'max' ? meters : Options.maxBlockLength;
-    if(min == Options.minBlockLength && max == Options.maxBlockLength) return false;
-    Options.setBlockLengths(min, max);
-    return true;
-}
-
-/** Sets the length of the shunting limit around a station, in meters, the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
-export function setShuntingLimitLength(meters){
-    if(!Number.isInteger(meters) || meters < 1) return null;
-    if(meters == Options.shuntingLimitDistance) return false;
-    Options.setShuntingLimitDistance(meters);
-    return true;
-}
-
-/** Sets how far a signal is seen, in meters (see Options.setVisibilityRange), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
-export function setVisibilityRange(meters){
-    if(!Number.isInteger(meters) || meters < 1) return null;
-    if(meters == Options.visibilityRange) return false;
-    Options.setVisibilityRange(meters);
-    return true;
-}
-
-/** Sets the angle a signal is seen in, in degrees (see Options.setVisibilityAngle), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a whole number from 1 to 180 */
-export function setVisibilityAngle(degrees){
-    if(!Number.isInteger(degrees) || degrees < 1 || degrees > 180) return null;
-    if(degrees == Options.visibilityAngle) return false;
-    Options.setVisibilityAngle(degrees);
-    return true;
-}
-
-/** Sets the distance of a repeater signal from its signal, in meters (see Options.setRepeaterDistance), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
-export function setRepeaterDistance(meters){
-    if(!Number.isInteger(meters) || meters < 1) return null;
-    if(meters == Options.repeaterDistance) return false;
-    Options.setRepeaterDistance(meters);
-    return true;
-}
-
-/** Sets the number of repeater signals of a signal (see Options.setRepeaterCount), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a whole number from 0 to 3 */
-export function setRepeaterCount(count){
-    if(!Number.isInteger(count) || count < 0 || count > 3) return null;
-    if(count == Options.repeaterCount) return false;
-    Options.setRepeaterCount(count);
-    return true;
-}
-
-/** Sets whether the storage tracks get exit signals instead of big shunting signals (see Options.setExitSignalsOnStorage), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not true or false */
-export function setExitSignalsOnStorage(flag){
-    if(typeof flag != 'boolean') return null;
-    if(flag == Options.exitSignalsOnStorage) return false;
-    Options.setExitSignalsOnStorage(flag);
-    return true;
-}
-
-/** Sets the length of a shunting block, in meters (see Options.setShuntingBlockLength), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a whole number of 1 or more */
-export function setShuntingBlockLength(meters){
-    if(!Number.isInteger(meters) || meters < 1) return null;
-    if(meters == Options.shuntingBlockLength) return false;
-    Options.setShuntingBlockLength(meters);
-    return true;
-}
-
-/** Sets the width of a train, in meters (see Options.setTrainWidth), the map is loaded again by the caller
- * @returns {boolean|null} Whether it changed, null for a value that is not a number from 1 to 10 */
-export function setTrainWidth(meters){
-    if(!Number.isFinite(meters) || meters < 1 || meters > 10) return null;
-    if(meters == Options.trainWidth) return false;
-    Options.setTrainWidth(meters);
-    return true;
-}
-
-// ---- Compiled signal data, kept in the local storage ----
-
-/** Bump when the signal logic changes, so what an older version stored is not used. The "Recompile" button in the settings does the same by hand. */
-const compiledVersion = 117;
-const compiledStorageKey = 'dvmap_compiled';
-let compiled = null; // {key, tracks, stationMap, circuits, markers}, what the last compile or load gave, for the tracks `tracks` (the array of railTracks then)
-
-/** What the compiled data depends on: the tracks (their number and total length), the settings of the logic and the version */
-function compiledKey(){
-    const length = railTracks.reduce((sum, railTrack) => sum + railTrack.curves.reduce((inner, curve) => inner + curve.length, 0), 0);
-    return JSON.stringify({
-        version: compiledVersion, tracks: railTracks.length, length: Math.round(length),
-        blocks: [Options.minBlockLength, Options.maxBlockLength], shuntingLimit: Options.shuntingLimitDistance, shuntingBlock: Options.shuntingBlockLength, trainWidth: Options.trainWidth,
-        visibility: [Options.visibilityRange, Options.visibilityAngle], repeater: [Options.repeaterDistance, Options.repeaterCount], storageExit: Options.exitSignalsOnStorage,
-    });
-}
-
-const trackId = railTrack => `${railTrack.name}#${railTrack.number}`;
-
-/** The result of the logic as plain data (tracks by id), to store */
-function serializeCompiled(key, stationMap, circuits, markers){
-    const ids = tracks => tracks.map(trackId);
-    return {
-        key,
-        stationMap: {
-            yards: stationMap.yards.map(yard => ({...yard, tracks: ids(yard.tracks)})),
-            abandonedTracks: ids(stationMap.abandonedTracks), spurTracks: ids(stationMap.spurTracks), serviceTracks: ids(stationMap.serviceTracks),
-            extraYardTracks: ids(stationMap.extraYardTracks), stationTracks: ids(stationMap.stationTracks), postTracks: ids(stationMap.postTracks),
-            stationNames: [...stationMap.stationNames].map(([railTrack, name]) => [trackId(railTrack), name]),
-            shuntingLimitSigns: stationMap.shuntingLimitSigns.map(sign => ({...sign, railTrack: trackId(sign.railTrack)})),
-            shuntingLimitRanges: [...stationMap.shuntingLimitRanges].map(([railTrack, ranges]) => [trackId(railTrack), ranges]),
-        },
-        circuits: [...circuits].map(([railTrack, pieces]) => [trackId(railTrack), pieces]),
-        markers,
-    };
-}
-
-/** The other way, null when a track of the data is not on the map */
-function deserializeCompiled(data){
-    const byId = new Map(railTracks.map(railTrack => [trackId(railTrack), railTrack]));
-    let missing = false;
-    const track = id => {
-        const railTrack = byId.get(id);
-        if(!railTrack) missing = true;
-        return railTrack;
-    };
-    const tracks = ids => ids.map(track);
-    const stored = data.stationMap;
-    const stationMap = {
-        yards: stored.yards.map(yard => ({...yard, tracks: tracks(yard.tracks)})),
-        abandonedTracks: tracks(stored.abandonedTracks), spurTracks: tracks(stored.spurTracks), serviceTracks: tracks(stored.serviceTracks),
-        extraYardTracks: tracks(stored.extraYardTracks), stationTracks: tracks(stored.stationTracks), postTracks: tracks(stored.postTracks),
-        stationNames: new Map(stored.stationNames.map(([id, name]) => [track(id), name])),
-        shuntingLimitSigns: stored.shuntingLimitSigns.map(sign => ({...sign, railTrack: track(sign.railTrack)})),
-        shuntingLimitRanges: new Map(stored.shuntingLimitRanges.map(([id, ranges]) => [track(id), ranges])),
-    };
-    const circuits = new Map(data.circuits.map(([id, pieces]) => [track(id), pieces]));
-    return missing ? null : {key: data.key, tracks: railTracks, stationMap, circuits, markers: data.markers};
-}
-
-/**
- * Evaluates the station map and the circuits together: the station map without posts, then the circuits, then the posts, which are
- * measured by the circuits and are set on the station map.
- * @returns {{stationMap: Object, circuits: Map}}
- */
-function evaluateStationMapAndCircuits(railTracks){
-    const stationMap = StationMap.evaluate(railTracks);
-    const circuits = SignalCircuits.evaluate(railTracks, stationMap);
-    stationMap.postTracks = StationMap.evaluatePostTracks(railTracks, stationMap, circuits);
-    return {stationMap, circuits};
-}
-
-/**
- * The compiled signal data: the station map, the circuits, the markers of the placed signs.
- * From the local storage when it holds data of the same tracks, settings and version, otherwise worked out and stored.
- */
-export function compileSignals(){
-    // No tracks loaded yet (a color mode asked for at start-up): nothing to compile, and nothing to store
-    if(!railTracks.length) return {key: null, tracks: railTracks, stationMap: {yards: [], abandonedTracks: [], spurTracks: [], serviceTracks: [], extraYardTracks: [], stationTracks: [], postTracks: [], stationNames: new Map(), shuntingLimitSigns: [], shuntingLimitRanges: new Map()}, circuits: new Map(), markers: []};
-    const key = compiledKey();
-    // The compiled data refers to track objects: only the ones of the tracks that are loaded now are right (the map may have been loaded again)
-    if(compiled?.key == key && compiled.tracks == railTracks) return compiled;
-    try{
-        const stored = JSON.parse(localStorage.getItem(compiledStorageKey));
-        if(stored?.key == key){
-            compiled = deserializeCompiled(stored);
-            if(compiled) return compiled;
-        }
-    }catch(error){
-        // Nothing or unreadable data in the storage: compile
-    }
-    const {stationMap, circuits} = evaluateStationMapAndCircuits(railTracks);
-    const markers = SignalPlacement.evaluate(stationMap, circuits, railTracks);
-    compiled = {key, tracks: railTracks, stationMap, circuits, markers};
-    try{
-        localStorage.setItem(compiledStorageKey, JSON.stringify(serializeCompiled(key, stationMap, circuits, markers)));
-    }catch(error){
-        console.warn('Compiled signal data could not be stored', error);
-    }
-    return compiled;
-}
-
-/** Throws away the compiled data, in memory and in the local storage: the next compileSignals works everything out again */
-export function clearCompiledSignals(){
-    compiled = null;
-    try{
-        localStorage.removeItem(compiledStorageKey);
-    }catch(error){
-        // No storage, nothing to remove
-    }
-}
-
 export function generateTrackSignage(){
-    const compiledData = compileSignals();
-    stationMap = compiledData.stationMap;
-    const circuits = compiledData.circuits;
-    markers.push(...compiledData.markers);
-    // Debug: the area (as wide as a train, following the track) of every circuit piece, to see where the circuits end and touch
-    for(const [railTrack, pieces] of circuits){
-        for(const piece of pieces){
-            const {left, right} = SignalCircuits.pieceArea(railTrack, piece.from, piece.to);
-            if(left.length < 2) continue;
-            const points = [...left, ...right.reverse()];
-            const xs = points.map(point => point.x), zs = points.map(point => point.z);
-            markers.push({
-                type: 'circuitArea', points, color: randomPieceColor(piece.circuit), ignoreCulling: true, minZoom: 0.3,
-                bounds: {minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs)},
-                position: points[0],
-            });
-        }
-    }
     let yardMarkers = {};
     for(const railTrack of railTracks){
         let trackZoneData = {};
@@ -841,7 +586,6 @@ export function testTooltip(cursorX, cursorY){
     if(finalTooltip != '') return finalTooltip;
 
     let bestDistance = Infinity;
-    let bestTrack = null, bestAlong = 0; // the track of the nearest curve, and meters from its start to the nearest point
     let test = {};
     let boundsPadding = 40/view.scale;
     for(const railTrack of railTracks){
@@ -853,100 +597,16 @@ export function testTooltip(cursorX, cursorY){
                         bestDistance = test.distance;
                         finalTooltip = curve.tooltip;
                         testPoint = test.point;
-                        bestTrack = railTrack;
-                        bestAlong = railTrack.curves.slice(0, railTrack.curves.indexOf(curve)).reduce((sum, other) => sum + other.length, 0) + test.t*curve.length;
                     }
                 }
             }
         }
     }
 
-    if(bestDistance > Math.min(Math.max(0.9, 12/view.scale), 120)) return '';
-    // In the circuit color mode the tooltip is the circuit's own, not the rail's
-    if(trackColorMode == 'Signal circuits random' && bestTrack) return circuitTooltip(bestTrack, bestAlong);
-    return finalTooltip;
+    return bestDistance <= Math.min(Math.max(0.9, 12/view.scale), 120) ? finalTooltip : '';
 }
-
-/** What a circuit piece is, by its kind (see SignalCircuits.evaluate) */
-const circuitKindNames = {plain: 'Plain track', crossing: 'Crossing, with what it grew', branch: 'Switch, with what it grew'};
-
-const trackLabel = railTrack => `"${railTrack.name}"${railTrack.number > 0 ? ' #' + railTrack.number : ''}`;
-
-/** The label of a track from its id (name#number, see SignalCircuits.evaluate) */
-const trackIdLabel = id => {
-    const at = id.lastIndexOf('#');
-    return `"${id.slice(0, at)}" #${id.slice(at + 1)}`; // always with the number, a name alone can be any of the tracks of that name
-};
-
-const meters = (from, to) => `${from.toFixed(1)} to ${to.toFixed(1)} m`;
-
-/**
- * The tooltip of the circuit at `along` meters from the start of a track: its number, kind, length, the piece under the cursor, and the
- * overlaps of that piece (see SignalCircuits.evaluate, `overlaps`): for each, the track of this circuit and its piece, and the track and
- * piece it overlaps, with that circuit.
- * A track in no circuit (a turntable) says so.
- */
-function circuitTooltip(railTrack, along){
-    const circuits = compileSignals().circuits;
-    const pieces = circuits.get(railTrack) ?? [];
-    const piece = pieces.find(item => along >= item.from && along <= item.to)
-        ?? pieces.reduce((best, item) => !best || Math.abs((item.from + item.to)/2 - along) < Math.abs((best.from + best.to)/2 - along) ? item : best, null);
-    if(!piece) return `<h2>No circuit</h2>${trackLabel(railTrack)}${railTrack.isTurntable ? '\nTurntables are in no circuit' : ''}`;
-    let length = 0, count = 0;
-    const kinds = new Set();
-    for(const [, others] of circuits) for(const other of others){
-        if(other.circuit != piece.circuit) continue;
-        length += other.to - other.from;
-        count++;
-        kinds.add(circuitKindNames[other.kind] ?? 'Other');
-    }
-    // The overlaps of this piece: which track of this circuit, at what piece, overlaps which track of which circuit, at what piece
-    const overlaps = (piece.overlaps ?? []).map(overlap => [
-        `- ${trackIdLabel(`${railTrack.name}#${railTrack.number ?? 0}`)}, ${meters(piece.from, piece.to)}`,
-        `  overlaps ${trackIdLabel(overlap.track)}, ${meters(overlap.from, overlap.to)}`,
-        `  (circuit c${overlap.circuit}, ${circuitKindNames[overlap.kind]?.split(',')[0].toLowerCase() ?? 'other'})`,
-    ].join('\n'));
-    return [
-        `<h2>Signal circuit c${piece.circuit}</h2>Kind: ${[...kinds].join(', ')}`,
-        `Length: ${length.toFixed(1)} meters in ${count} piece${count == 1 ? '' : 's'}`,
-        `This piece: ${trackLabel(railTrack)}, ${meters(piece.from, piece.to)}`,
-        `Overlaps: ${overlaps.length ? '\n' + overlaps.join('\n') : 'none'}`,
-    ].join('\n');
-}
-
-
-/**
- * Paint a part of a curve a different color, without splitting the curve or changing its data.
- * The part is stored on the curve as `curve.segments`, a list of {start, h1, h2, end, color} that is drawn over it.
- * @param {Object} curve Curve of a rail track
- * @param {number} from Meters from the start of the curve
- * @param {number} to Meters from the start of the curve
- * @param {string} color
- */
-export function paintCurveRange(curve, from, to, color){
-    const t0 = Bezier.distanceToT(curve.start, curve.h1, curve.h2, curve.end, from, curve.length);
-    const t1 = Bezier.distanceToT(curve.start, curve.h1, curve.h2, curve.end, to, curve.length);
-    if(t1 <= t0) return;
-    (curve.segments ??= []).push({...Bezier.subCurve(curve.start, curve.h1, curve.h2, curve.end, t0, t1), color});
-}
-
-/** One color per number, spread around the hue circle so neighbours differ */
-function randomPieceColor(number){
-    const hue = (number * 137.508) % 360;
-    const lightness = 50 + (number % 3) * 8;
-    const a = 0.8 * Math.min(lightness/100, 1 - lightness/100);
-    const channel = n => {
-        const k = (n + hue/30) % 12;
-        return Math.round(255 * (lightness/100 - a * Math.max(-1, Math.min(k-3, 9-k, 1)))).toString(16).padStart(2, '0');
-    };
-    return '#' + channel(0) + channel(8) + channel(4);
-}
-
-/** The color mode in use, the tooltips of some modes are their own */
-let trackColorMode = null;
 
 export function setTrackColorMode(mode){
-    trackColorMode = mode;
     let modeFunction;
     const keyElement = document.getElementById('legendKeyColors');
     let gradientString = '';
@@ -1029,77 +689,6 @@ export function setTrackColorMode(mode){
             };
             keyElement.innerHTML = 'Random per individual track bezier curve';
             break;
-        case 'Signal circuits random':
-            stationMap = compileSignals().stationMap;
-            const circuitPieces = compileSignals().circuits;
-            modeFunction = (curve, railTrack) => {
-                curve.color = '#444'; // Turntables are in no circuit
-                const pieces = circuitPieces.get(railTrack);
-                if(!pieces) return;
-                let offset = 0;
-                for(const other of railTrack.curves){
-                    if(other == curve) break;
-                    offset += other.length;
-                }
-                const overlapping = pieces.filter(piece => piece.to > offset && piece.from < offset + curve.length);
-                if(!overlapping.length) return;
-                curve.color = randomPieceColor(overlapping[0].circuit);
-                if(overlapping.length > 1){
-                    for(const piece of overlapping) paintCurveRange(curve, Math.max(0, piece.from - offset), Math.min(curve.length, piece.to - offset), randomPieceColor(piece.circuit));
-                }
-            };
-            keyElement.innerHTML = 'Random per signal circuit: one per switch, one per plain track (split in parts of at most the maximum block length when longer), and a small one at each level crossing. Dark: turntables';
-            break;
-        case 'Stations and posts':
-            // Everything is evaluated first and stored in stationMap, the coloring below only reads it
-            stationMap = compileSignals().stationMap;
-            const yardByTrack = new Map();
-            for(let yard of stationMap.yards){
-                for(let railTrack of yard.tracks) yardByTrack.set(railTrack, yard);
-            }
-            const abandonedTracks = new Set(stationMap.abandonedTracks);
-            const spurTracks = new Set(stationMap.spurTracks);
-            const serviceTracks = new Set(stationMap.serviceTracks);
-            const extraYardTracks = new Set(stationMap.extraYardTracks);
-            const stationTracks = new Set(stationMap.stationTracks);
-            const postTracks = new Set(stationMap.postTracks);
-            // Each named yard (B, C, D, ...) gets a slightly different shade of the yard blue,
-            // derived from its name so it stays the same between reloads.
-            const yardColors = {};
-            const yardColor = group => {
-                if(group.endsWith('|*')) return '#48f';
-                if(yardColors[group]) return yardColors[group];
-                let hash = 0;
-                for(let i=0; i<group.length; i++) hash = (hash*31 + group.charCodeAt(i)) >>> 0;
-                hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-                hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
-                hash = (hash ^ (hash >>> 16)) >>> 0;
-                const channel = (min, max, shift) => {
-                    const value = min + ((hash >>> shift) & 0xff)/255 * (max-min);
-                    return Math.round(value*255).toString(16).padStart(2, '0');
-                };
-                return yardColors[group] = '#' + channel(0.1, 0.4, 0) + channel(0.4, 0.7, 8) + channel(0.9, 1, 16);
-            };
-            modeFunction = (curve, railTrack) => {
-                if(abandonedTracks.has(railTrack)) curve.color = '#000';
-                else if(spurTracks.has(railTrack)) curve.color = '#e8a';
-                else if(serviceTracks.has(railTrack)) curve.color = '#82c';
-                else if(yardByTrack.has(railTrack)) curve.color = yardColor(yardByTrack.get(railTrack).id);
-                else if(extraYardTracks.has(railTrack)) curve.color = '#2cb';
-                else if(stationTracks.has(railTrack)) curve.color = '#fe0';
-                else if(postTracks.has(railTrack)) curve.color = '#f22';
-                else curve.color = '#aaa';
-            };
-            keyElement.innerHTML = `
-            <span class="colorKey"><span style="background:#000"></span> Abandoned</span>
-            <span class="colorKey"><span style="background:#e8a"></span> Spur</span>
-            <span class="colorKey"><span style="background:#82c"></span> Service</span>
-            <span class="colorKey"><span style="background:#48f"></span> Yard</span>
-            <span class="colorKey"><span style="background:#2cb"></span> Extra Yard Tracks</span>
-            <span class="colorKey"><span style="background:#fe0"></span> Station Track</span>
-            <span class="colorKey"><span style="background:#f22"></span> Post</span>
-            <span class="colorKey"><span style="background:#aaa"></span> Mainline</span>`;
-            break;
         default:
             modeFunction = curve => {
                 curve.color = '#fff';
@@ -1111,7 +700,6 @@ export function setTrackColorMode(mode){
     if(modeFunction != null){
         for(let railTrack of railTracks){
             for(let curve of railTrack.curves){
-                curve.segments = null; // Painted parts of the last color mode
                 modeFunction(curve, railTrack);
             }
         }

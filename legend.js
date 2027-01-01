@@ -3,12 +3,330 @@
 import * as Utils from './js/utillib.js';
 import * as Config from './config.js';
 import { Color } from './js/colorlib.js';
-import { createSettingEntries } from './js/settings.js';
+import * as MapData from './js/mapdata.js';
+import * as Index from './index.js';
 
 const settingsVersion = 1;
 
-/** The settings panel entries, from js/settings.js */
-const settingEntries = createSettingEntries({resetSettingEntry, updateAllTabs: () => updateAllTabs()});
+let settingEntries = [
+    {
+        label: 'Reset All',
+        id: 'button_resetSettings',
+        func: () =>{
+            for(let entry of settingEntries){
+                resetSettingEntry(entry);
+            }
+        }
+    },
+    {
+        label: 'Color Mode',
+        id: 'dropdown_trackColor',
+        saveState: true,
+        options: [
+            'None',
+            'Grade',
+            'Altitude',
+            'Speed',
+            'Track Type',
+            'Track Random',
+            'Curve Random',
+        ],
+        state: 'Grade',
+        func: state =>{
+            MapData.setTrackColorMode(state);
+            updateAllTabs();
+        }
+    },
+    {
+        label: 'Signage',
+        id: 'toggle_signage',
+        saveState: true,
+        state: true,
+        func: state =>{
+            MapData.layers.signage = state;
+            MapData.view.dirty = true;
+        },
+        children: [
+            {
+                label: 'Speed Signage',
+                id: 'toggle_speedSigns',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.speedSigns = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Grade Arrows',
+                id: 'toggle_gradeSigns',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.gradeArrows = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Yard Signage',
+                id: 'toggle_yardSigns',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.yardSigns = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Junctions',
+                id: 'toggle_junctions',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.junctions = state;
+                    MapData.view.dirty = true;
+                },
+            }
+        ],
+    },
+    {
+        label: 'Points of Interest',
+        id: 'toggle_poi',
+        saveState: true,
+        state: true,
+        func: state => {
+            MapData.layers.poi = state;
+            MapData.view.dirty = true;
+        },
+        children: [
+            {
+                label: 'Stations',
+                id: 'toggle_stations',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.stations = state;
+                    MapData.view.dirty = true;
+                }
+            },
+            {
+                label: 'Services',
+                id: 'toggle_services',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.services = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Landmarks',
+                id: 'toggle_landmarks',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.landmarks = state;
+                    MapData.view.dirty = true;
+                },
+            },
+            {
+                label: 'Demonstrator Spawns',
+                id: 'dropdown_demonstrators',
+                saveState: true,
+                options: [
+                    'None',
+                    'Hint',
+                    'Exact',
+                ],
+                state: 'None',
+                func: state =>{
+                    MapData.layers.demonstratorExact = state == 'Exact';
+                    MapData.layers.demonstratorHint = state == 'Hint';
+                    MapData.view.dirty = true;
+                },
+            }
+        ]
+    },
+    {
+        label: 'Grade Arrow Direction',
+        id: 'dropdown_gradeArrowDirection',
+        saveState: true,
+        options: [
+            'Uphill',
+            'Downhill',
+        ],
+        state: 'Uphill',
+        func: state =>{
+            MapData.layers.gradeDirection = state == 'Downhill' ? 'Down' : '';
+            MapData.view.dirty = true;
+        }
+    },
+    {
+        label: 'Terrain',
+        id: 'dropdown_terrain',
+        saveState: true,
+        options: [
+            'None',
+            'Simple',
+            'DVRT',
+        ],
+        state: 'None',
+        func: state =>{
+            console.log(state);
+            let mapTerrain = document.getElementById('mapTerrain');
+            if(state == 'None'){
+                MapData.layers.terrain = false;
+                MapData.view.dirty = true;
+            }else{
+                mapTerrain.onload = () => {
+                    MapData.layers.terrain = true;
+                    MapData.view.dirty = true;
+                }
+                if(state == 'Simple'){
+                    document.getElementById('mapTerrain').src = 'terrains/simple.jpg';
+                }else if(state == 'DVRT'){
+                    document.getElementById('mapTerrain').src = 'terrains/dvrt.jpg';
+                }
+            }
+        }
+    },
+    {
+        label: 'Track Layout',
+        id: 'dropdown_track_layout',
+        saveState: true,
+        options: [
+            'Vanilla',
+            'Double Tracked Valley',
+            'Double Tracked Valley (Hard)',
+        ],
+        state: 'Vanilla',
+        func: async state => {
+            switch(state){
+                case 'Double Tracked Valley':
+                    await Index.LoadMap('shop_items.json', 'trackdata_dv_dt.json', 'poi_dv.json');
+                    Index.redrawMap();
+                    break;
+                case 'Double Tracked Valley (Hard)':
+                    await Index.LoadMap('shop_items.json', 'trackdata_dv_dt_hard.json', 'poi_dv.json');
+                    Index.redrawMap();
+                    break;
+                default:
+                    await Index.LoadMap('shop_items.json', 'trackdata_dv.json', 'poi_dv.json');
+                    Index.redrawMap();
+                    break;
+            }
+            MapData.setTrackColorMode(document.getElementById('dropdown_trackColor').value);
+        }
+    },
+    {
+        label: '<hr><div class="quiet">Community Map Location Mod</div>',
+        id: 'header_cmlm',
+    },
+    {
+        label: 'Location Host',
+        id: 'field_locationHost',
+        state: 'localhost:9090',
+        placeholder: 'localhost:9090',
+        saveState: true,
+        button: 'Connect',
+        func: state =>{
+            if(state == '') state = 'localhost:9090';
+            document.getElementById('field_locationHost').value = state;
+            let button = document.getElementById('field_locationHost').nextSibling;
+            if(button.value.startsWith('Connect')){
+                MapData.connectPlayerLocation(state, button);
+            }else if(button.value.startsWith('Disconnect')){
+                button.value = 'Disconnect';
+                MapData.disconnectPlayerLocation();
+            }else if(!button.value.startsWith('Fetch')){
+                button.value = 'Connect';
+                MapData.disconnectPlayerLocation();
+            }else{
+                MapData.disconnectPlayerLocation();
+            }
+        }
+    },
+    {
+        label: 'Location Update Rate (seconds)',
+        id: 'dropdown_locationFrequency',
+        tooltip: 'Lower update intervals may cause poor performance',
+        saveState: true,
+        state: '0.2',
+        options: [
+            '0.05',
+            '0.1',
+            '0.2',
+            '0.25',
+            '0.5',
+            '1',
+            '2',
+            '5',
+            '10',
+            '30',
+        ],
+        func: state =>{
+            MapData.setLocationUpdateRate(Number(state) * 1000);
+        }
+    },
+    {
+        label: 'Dynamic Objects',
+        id: 'toggle_dynamic',
+        saveState: true,
+        state: true,
+        func: state => {
+            MapData.layers.dynamic = state;
+            MapData.view.dynDirty = true;
+        },
+        children: [
+            {
+                label: 'Player',
+                id: 'toggle_player',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.player = state;
+                    MapData.view.dynDirty = true;
+                },
+                children: [
+                    {
+                        label: 'Follow Player',
+                        tooltip: 'Keep View centered on player',
+                        id: 'toggle_gps',
+                        saveState: true,
+                        state: true,
+                        func: state =>{
+                            MapData.layers.gps = state;
+                            MapData.view.dynDirty = true;
+                        }
+                    }
+                ]
+            },
+            {
+                label: 'Train Cars',
+                id: 'toggle_cars',
+                saveState: true,
+                state: true,
+                func: state =>{
+                    MapData.layers.cars = state;
+                    MapData.view.dynDirty = true;
+                },
+                children:[
+                    {
+                        label: 'Non-Player Trains',
+                        tooltip: 'Other trains with active locomotives',
+                        id: 'toggle_otherCars',
+                        saveState: true,
+                        state: true,
+                        func: state =>{
+                            MapData.layers.otherCars = state;
+                            MapData.view.dynDirty = true;
+                        },
+                    }
+                ]
+            },
+        ]
+    },
+];
 
 const legendKey = document.getElementById('legendKey');
 
@@ -41,10 +359,7 @@ function addSettingEntry(thisSetting, parent, indent=0){
 
     thisSetting.settingType = thisSetting.id.split('_')[0];
     thisSetting.default = thisSetting.state;
-    const defaultState = thisSetting.state;
     if(thisSetting.saveState) thisSetting.state = loadSetting(thisSetting.id, thisSetting.state);
-    // A stored option that has been removed since falls back to the default
-    if(thisSetting.settingType == 'dropdown' && !thisSetting.options.some(option => (Array.isArray(option) ? option[0] : option) == thisSetting.state)) thisSetting.state = defaultState;
     switch(thisSetting.settingType){
         case 'toggle':
             thisSetting.inputElement = document.createElement('input');
@@ -87,24 +402,6 @@ function addSettingEntry(thisSetting, parent, indent=0){
                 thisSetting.func(thisSetting.state);
             }
             break;
-        case 'radio':
-            // One radio box per entry, the entries with the same radioGroup are the choices of one setting
-            thisSetting.inputElement = document.createElement('input');
-            thisSetting.inputElement.type = 'radio';
-            thisSetting.inputElement.name = thisSetting.radioGroup;
-            thisSetting.inputElement.checked = thisSetting.state;
-            if(thisSetting.func){
-                thisSetting.inputElement.addEventListener('change', e =>{
-                    // The browser unchecks the others without an event of their own: this one tells what is chosen now
-                    if(e.target.checked) for(const other of settingEntries){
-                        if(other.radioGroup == thisSetting.radioGroup) other.state = other == thisSetting;
-                    }
-                    thisSetting.func(e.target.checked);
-                    if(thisSetting.saveState) saveSetting(thisSetting.id, e.target.checked);
-                });
-                thisSetting.func(thisSetting.state);
-            }
-            break;
         case 'slider':
             thisSetting.inputElement = document.createElement('input');
             thisSetting.inputElement.type = 'range';
@@ -120,36 +417,6 @@ function addSettingEntry(thisSetting, parent, indent=0){
                 thisSetting.func(thisSetting.state);
             }
             break;
-        case 'integer':
-        case 'decimal': {
-            // A decimal entry is a number input too, but it takes fractions (step 0.1 unless the entry says otherwise)
-            const whole = thisSetting.settingType == 'integer';
-            thisSetting.inputElement = document.createElement('input');
-            thisSetting.inputElement.type = 'number';
-            thisSetting.inputElement.step = whole ? 1 : (thisSetting.step ?? 0.1);
-            thisSetting.inputElement.min = thisSetting.min ?? (whole ? 1 : 0);
-            if(thisSetting.max != null) thisSetting.inputElement.max = thisSetting.max;
-            thisSetting.inputElement.value = thisSetting.state;
-            thisSetting.inputElement.style.width = '6em';
-            if(thisSetting.func){
-                // Applied when the entry is done, not at every key
-                thisSetting.inputElement.addEventListener('change', e => {
-                    const value = Number(e.target.value);
-                    if(e.target.value === '' || !Number.isFinite(value) || (whole && !Number.isInteger(value)) || value < Number(e.target.min) || (e.target.max !== '' && value > Number(e.target.max))){
-                        e.target.value = thisSetting.state; // not a whole number: the old one stays
-                        return;
-                    }
-                    if(thisSetting.func(value) === false){
-                        e.target.value = thisSetting.state; // not accepted: the old one stays
-                        return;
-                    }
-                    thisSetting.state = value;
-                    if(thisSetting.saveState) saveSetting(thisSetting.id, value);
-                });
-                thisSetting.func(thisSetting.state);
-            }
-            break;
-        }
         case 'field':
             thisSetting.inputElement = document.createElement('input');
             thisSetting.inputElement.type = 'text';
@@ -225,26 +492,16 @@ function resetSettingEntry(entry){
                 }
             }
             break;
-        case 'radio':
-            entry.inputElement.checked = entry.state;
-            break;
         case 'dropdown':
         case 'slider':
         case 'field':
-        case 'integer':
-        case 'decimal':
             entry.inputElement.value = entry.state;
             break;
     }
     switch(entry.settingType){
-        case 'radio':
-            if(entry.state && entry.func) entry.func(true);
-            break;
         case 'toggle':
         case 'dropdown':
         case 'slider':
-        case 'integer':
-        case 'decimal':
             if(entry.func) entry.func(entry.state);
     }
     if(entry.children){
@@ -327,22 +584,11 @@ async function initTabs(){
         //tabData.element.style.zIndex = tabData.visible ? 10 : '';
         tabData.element.style.transform = `translateX(${tabData.visible ? maxButtonWidth : -(tabData.content.clientWidth + 10)}px)`;
     };
-    /** The settings panel is as high as the room under its top edge (px, 10 is its margin and the room at the bottom), what does not fit scrolls */
-    const bottomRoom = 15;
-    const fitSettingsPanel = () => {
-        const panel = document.getElementById('settingsPanel');
-        if(!panel) return;
-        panel.style.maxHeight = '';
-        const room = window.innerHeight - panel.getBoundingClientRect().top - bottomRoom;
-        panel.style.maxHeight = `${Math.max(room, 100)}px`;
-    };
     updateAllTabs = () => {
-        fitSettingsPanel();
         for(let tab of tabs){
             updateTabPosition(tab);
         }
     };
-    window.addEventListener('resize', fitSettingsPanel);
     for(let tabButton of document.querySelectorAll('#tabContents .tabButton')){
         maxButtonWidth = Math.max(maxButtonWidth, tabButton.clientWidth);
     }
@@ -374,7 +620,6 @@ async function initTabs(){
             }
         });
     }
-    fitSettingsPanel();
     await new Promise(requestAnimationFrame);
     tabContents.classList.add('active');
 }
