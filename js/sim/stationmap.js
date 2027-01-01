@@ -157,8 +157,8 @@ export class StationMap {
     /** The shortest ways out of the mainline tracks of a station that no mainline joins to an entry yet. */
     tracksToExits(){
         const marked = t => StationMap.inStation(this.tracks[t]) && this.tracks[t].mainline;
-        const allowed = t => StationMap.inStation(this.tracks[t])
-            && (!this.isNamedYard(t) || this.tracks[t].mainline || this.isExtraYard(t));
+        // These ways may run over any station track, named yard tracks too.
+        const allowed = t => StationMap.inStation(this.tracks[t]);
 
         const found = new Set();
         for(let t=0; t<this.count; t++){
