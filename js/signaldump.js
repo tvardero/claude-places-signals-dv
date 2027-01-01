@@ -290,7 +290,7 @@ function shownSignals(){
 }
 
 /**
- * A diagram symbol: the foot at the signal's place, the heads towards the trains it is for. Masts stand on a
+ * A diagram symbol: the foot at the signal's place, the heads pointing the way its trains run. Masts stand on a
  * stem, dwarfs do not.
  */
 function drawSignal(ctx, signal, x, y){
@@ -312,8 +312,8 @@ function drawSignal(ctx, signal, x, y){
         return;
     }
 
-    // Up on the canvas is north, so after this the signal's trains run towards negative y.
-    ctx.rotate(signal.heading*Math.PI/180);
+    // Up on the canvas is north, so after this the signal's trains run towards positive y.
+    ctx.rotate((signal.heading+180)*Math.PI/180);
     const unit = Math.min(Math.max(view.scale*2, 4), 7)*view.pixelRatio;
     ctx.scale(unit, unit);
 
