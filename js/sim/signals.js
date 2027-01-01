@@ -15,6 +15,8 @@ import {mastWidth} from './variables.js';
 /** How far past the place a signal protects tracks count as the way ahead, not as ones to stay clear of. */
 const aheadReach = 15;
 const step = 0.5;
+/** How far back from its node the place where a signal is clear is looked for. */
+const searchReach = 300;
 
 export function placeSignals(map){
     const layout = map.layout;
@@ -24,6 +26,8 @@ export function placeSignals(map){
     const signals = new Map();
     /** How far before its node the signal of each track and node stands. */
     const back = new Map();
+    /** The same for the signal on the way back from a track and node, which may stand on an earlier track. */
+    const depth = new Map();
     const problems = [];
 
     const cells = new Map();
@@ -79,9 +83,9 @@ export function placeSignals(map){
     };
 
     /**
-     * Puts signals before a node, for trains on this track running towards it: at the first place, going back, where the
-     * train is clear of other tracks and so is the mast on its right. Where the track ends first, each way leading to it
-     * is followed.
+     * Puts signals before a node, for trains on this track running towards it. The destined spot is the first place,
+     * going back, where the train is clear of other tracks and so is the mast on its right. The signal stands the backoff
+     * from there. Where the track ends first, each way leading to it is followed.
      */
     const stand = (first, node, rule) => {
         if(unsignalled(first)){
@@ -93,42 +97,53 @@ export function placeSignals(map){
         }
         const own = ahead(first, node);
 
-        const goBack = (t, to, travelled, path) => {
+        const goBack = (t, to, travelled, path, spot) => {
             const onPath = new Set([...path, t]);
             const passed = new Set([...own, ...onPath]);
             const from = map.other(t, to);
             const previous = map.touching[from].filter(o => !onPath.has(o) && !unsignalled(o) && map.canPass(from, t, o));
-
-            for(let d=Math.max(travelled, v.mastBackoffMin); d <= travelled + map.length[t]; d += step){
-                const at = pointBefore(t, to, d-travelled);
-                const mast = {x: at.x + at.dz*side, z: at.z - at.dx*side};
-                // A way back leading on from this track is not a neighbour of it.
-                const behind = new Set([...passed, ...ahead(t, from)]);
-                const clear = !near(at, at.y, v.trainWidth, behind) && !near(mast, at.y, side - 0.2, onPath);
-                if(clear || d + step > v.mastBackoffMax) return add(t, to, mast, at, rule, clear, d-travelled);
-            }
-
+            // A way back leading on from this track is not a neighbour of it.
+            const behind = new Set([...passed, ...ahead(t, from)]);
             const end = travelled + map.length[t];
-            if(!previous.length){
-                const at = pointBefore(t, to, map.length[t]);
-                return add(t, to, {x: at.x + at.dz*side, z: at.z - at.dx*side}, at, rule, false, map.length[t]);
+            const place = d => {
+                const at = pointBefore(t, to, d-travelled);
+                return {at, mast: {x: at.x + at.dz*side, z: at.z - at.dx*side}};
+            };
+            const put = (d, why) => {
+                const {at, mast} = place(d);
+                depth.set(first+','+node, Math.max(depth.get(first+','+node) ?? 0, d));
+                add(t, to, mast, at, rule, why, d-travelled);
+            };
+
+            for(let d=travelled; d <= end; d += step){
+                const {at, mast} = place(d);
+                const clear = !near(at, at.y, v.trainWidth, behind) && !near(mast, at.y, side - 0.2, onPath);
+                if(clear) spot ??= d;
+                if(spot === null){
+                    if(d > searchReach) return put(d, `no place clear of other tracks within ${searchReach} m`);
+                    continue;
+                }
+                if(clear && d >= spot + v.mastBackoffMin && d <= spot + v.mastBackoffMax) return put(d);
+                if(d + step > spot + v.mastBackoffMax){
+                    return put(d, `not clear of other tracks between ${v.mastBackoffMin} and ${v.mastBackoffMax} m from where it first is`);
+                }
             }
-            for(const o of previous) goBack(o, from, end, onPath);
+
+            if(!previous.length) return put(end, 'the track ends before a clear place');
+            for(const o of previous) goBack(o, from, end, onPath, spot);
         };
-        goBack(first, node, 0, new Set());
+        goBack(first, node, 0, new Set(), null);
     };
 
-    const add = (track, node, mast, at, rule, clear, before) => {
+    const add = (track, node, mast, at, rule, why, before) => {
         const key = track+','+node;
         if(signals.has(key)) return;
         back.set(key, before);
-        if(!clear){
-            problems.push({x: mast.x, z: mast.z, text: `S${signals.size+1}: not clear of other tracks within the ${v.mastBackoffMax} m maximum backoff`});
-        }
+        if(why) problems.push({x: mast.x, z: mast.z, text: `S${signals.size+1}: ${why}`});
         signals.set(key, {
             name: `S${signals.size+1}`, kind: 'mast', heads: 1, x: +mast.x.toFixed(2), z: +mast.z.toFixed(2),
             heading: +(Math.atan2(at.dx, at.dz)*180/Math.PI).toFixed(1), track: layout.tracks[track].name, rule,
-            note: clear ? undefined : 'no clear place within the backoff maximum',
+            note: why,
         });
     };
 
@@ -168,7 +183,7 @@ export function placeSignals(map){
         const signalled = ends.filter(([t, node]) => map.touching[node].some(o => map.canPass(node, t, o)));
         for(const [t, node] of signalled) stand(t, node, 'end of a post road that holds a train');
 
-        const room = signalled.reduce((left, [t, node]) => left - (back.get(t+','+node) ?? 0), map.sum(road));
+        const room = signalled.reduce((left, [t, node]) => left - (depth.get(t+','+node) ?? 0), map.sum(road));
         if(room < v.trainLength){
             const middle = layout.tracks[first].points[Math.floor(layout.tracks[first].points.length/2)];
             problems.push({x: middle.x, z: middle.z,
