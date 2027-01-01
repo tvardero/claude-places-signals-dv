@@ -29,6 +29,8 @@ const aheadReach = 15;
 const step = 0.5;
 /** How far back from its node the place where a signal is clear is looked for. */
 const searchReach = 300;
+/** How far past where a train is clear a signal inside a station may go to be clear itself. */
+const roomReach = 30;
 /** How far back a signal inside a station may be moved. */
 const moveReach = 1000;
 /** Signals of one direction this near each other on a track are one. */
@@ -177,16 +179,13 @@ export function placeSignals(map){
         }, ...extra});
     };
 
-    const measures = dwarf => ({
-        side: dwarf ? v.trainWidth/2 + v.dwarfOffset + dwarfWidth/2 : side,
-        min: dwarf ? v.dwarfBackoffMin : v.mastBackoffMin,
-        max: dwarf ? v.dwarfBackoffMax : v.mastBackoffMax,
-    });
+    /** How far from the middle of its track a signal stands. */
+    const sideOf = dwarf => dwarf ? v.trainWidth/2 + v.dwarfOffset + dwarfWidth/2 : side;
 
     /**
      * Puts signals before a node, for trains on this track running towards it. The destined spot is the first place,
-     * going back, where the train is clear of other tracks. The signal stands the backoff from there, where it is clear
-     * of them too. Where the track ends first, each way leading to it is followed.
+     * going back, where the train is clear of other tracks. The signal stands there, or as soon after as it is clear of
+     * them too. Where the track ends first, each way leading to it is followed.
      *
      * Outside stations they are masts. Inside them, `start` is how far before the node to begin, the kind follows from the
      * mainline, and the track before the signal is checked.
@@ -216,7 +215,7 @@ export function placeSignals(map){
             const end = travelled + map.length[t];
             const onMain = map.tracks[t].mainline;
             const dwarf = forceDwarf || (inside && !onMain);
-            const {side: offset, min, max} = measures(dwarf);
+            const offset = sideOf(dwarf);
             const place = d => {
                 const at = pointBefore(t, to, d-travelled);
                 return {at, mast: {x: at.x + at.dz*offset, z: at.z - at.dx*offset}};
@@ -256,10 +255,10 @@ export function placeSignals(map){
                 let why, here = false;
                 if(spot === null){
                     if(d > (inside ? moveReach : searchReach)) here = !!(why = 'no place clear of other tracks');
-                }else if(clear && d >= spot + min && d <= spot + max){
+                }else if(clear && d <= spot + roomReach){
                     here = true;
-                }else if(d + step > spot + max){
-                    here = !!(why = `${dwarf ? 'dwarf' : 'mast'} not clear of other tracks between ${min} and ${max} m from where the train is`);
+                }else if(d + step > spot + roomReach){
+                    here = !!(why = `${dwarf ? 'dwarf' : 'mast'} has no room beside the track within ${roomReach} m of where the train is clear`);
                 }
                 if(!here) continue;
 
@@ -530,7 +529,7 @@ export function placeSignals(map){
     // Two signals for the same direction closer than a train: a train held at the second still stands past the first.
     for(const s of all){
         let shortest = null;
-        for(const n of nextSignals(s, v.trainLength + v.mastBackoffMax)){
+        for(const n of nextSignals(s, v.trainLength + roomReach)){
             if(n.other && n.apart < v.trainLength && (!shortest || n.apart < shortest.apart)) shortest = n;
         }
         if(shortest){

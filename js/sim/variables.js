@@ -24,11 +24,6 @@ export const variables = {
     mastOffset: 0.1,
     /** The same for a dwarf. */
     dwarfOffset: 0.1,
-    /** How far from its destined spot a signal stands at least and at most. */
-    mastBackoffMin: 1,
-    mastBackoffMax: 30,
-    dwarfBackoffMin: 0.5,
-    dwarfBackoffMax: 5,
 };
 
 /** Width of a mast's bounding box: the 24 inch background plate of the mod's colour light head. */

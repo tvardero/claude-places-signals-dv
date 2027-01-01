@@ -47,10 +47,6 @@ const variableLabels = {
     passthroughLength: '"--" track length to be passthrough, m',
     mastOffset: 'Mast offset from train width, m',
     dwarfOffset: 'Dwarf offset from train width, m',
-    mastBackoffMin: 'Mast backoff minimum, m',
-    mastBackoffMax: 'Mast backoff maximum, m',
-    dwarfBackoffMin: 'Dwarf backoff minimum, m',
-    dwarfBackoffMax: 'Dwarf backoff maximum, m',
 };
 const layers = {signals: true, distants: true, problems: true, skipped: false, map: true, mainline: true};
 
