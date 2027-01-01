@@ -14,6 +14,7 @@ The "Signal dump" tab draws a `SignalDump.json` of the
 the station, yard or post of every track. In the game press "Dump signal placement" in the mod's options, then choose the file in the
 tab or drop it on the map. Pick the track layout in the settings that matches the save.
 
-"Simulated placement" in the same tab runs a JavaScript copy of the mod's station map and signal placement (`js/sim/`, taken from
-mod commit 066c2a5) on the map's track data, with DV Signals' move of signals near rail crossings. It is a throwaway to try out
-placement rules and is not kept in step with the mod. The numbers are in `js/sim/variables.js`. Signs are not simulated.
+"Simulated placement" in the same tab runs a JavaScript copy of the mod's station map (`js/sim/`, taken from mod commit 066c2a5
+and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. The simulated
+signal placement is archived on the branch `archive/us-signal-placement`, so no signals are simulated. The numbers are set in the
+tab and their defaults are in `js/sim/variables.js`.

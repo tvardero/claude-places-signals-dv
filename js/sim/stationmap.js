@@ -8,6 +8,8 @@ import {all, union, Heap} from './util.js';
 const maxGrowLength = 600;
 const maxYardSwitchTravel = 200;
 const maxYardSwitchDepth = 3;
+/** A "--" track shorter than this is a piece of a ladder, not a passthrough track. */
+const passthroughLength = 100;
 /** A service point this near a track is on it. */
 const servicePointReach = 2;
 const maxStationJoinLength = 600;
@@ -916,7 +918,7 @@ export class StationMap {
             let seeded = false;
             for(const seed of all(this.count, inside)){
                 const platform = this.parsed[seed].usage == 'LP' || given.has(seed);
-                const passthrough = this.layout.tracks[seed].name.includes('[--]') && this.layout.tracks[seed].length >= this.variables.passthroughLength;
+                const passthrough = this.layout.tracks[seed].name.includes('[--]') && this.layout.tracks[seed].length >= passthroughLength;
                 if(!platform && !passthrough) continue;
 
                 const ways = this.ends[seed].map(node => search(seed, node));
@@ -997,7 +999,7 @@ export class StationMap {
 
     isPassthrough(t){
         const name = this.layout.tracks[t].name;
-        return name.startsWith('[Y]') && name.includes('[--]') && this.length[t] >= this.variables.passthroughLength;
+        return name.startsWith('[Y]') && name.includes('[--]') && this.length[t] >= passthroughLength;
     }
 
     yardOf(t){
@@ -1140,7 +1142,7 @@ export class StationMap {
 
                 const total = length + this.length[t];
                 const key = String(next);
-                if(this.isPassthrough(t) || total > this.variables.ladderReach || (best.has(key) && best.get(key) <= total)) continue;
+                if(this.isPassthrough(t) || total > 2*this.variables.trainLength || (best.has(key) && best.get(key) <= total)) continue;
 
                 best.set(key, total);
                 open.push([total, t, s ? 1 : 0]);

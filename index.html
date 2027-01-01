@@ -134,10 +134,9 @@
                             <button id="dumpClear" class="directionButton">Clear</button>
                         </div>
                         <div id="simulationControls">
-                            <div class="quiet">Placement code of the mod, run on the track layout chosen in the settings.</div>
+                            <div class="quiet">The mod's station map, run on the track layout chosen in the settings.</div>
                             <div><label><input id="simulationPassengerJobs" type="checkbox"> Passenger Jobs platforms</label></div>
-                            <div><label>Train length, m <input id="simulation_trainLength" type="number" min="1" step="1"></label></div>
-                            <div><label>Minimal block length, m <input id="simulation_minBlockLength" type="number" min="1" step="1"></label></div>
+                            <div id="simulationVariables" style="max-height: 30vh; overflow-y: auto"></div>
                             <div><label><input id="simulationDepartFromStorage" type="checkbox"> Depart from storage tracks</label></div>
                             <button id="simulationRun" class="directionButton">Run again</button>
                         </div>
@@ -151,7 +150,7 @@
                         <hr>
                         <div><span class="dumpSwatch" style="background:#ffb020"></span> Mast</div>
                         <div><span class="dumpSwatch" style="background:#40e0ff"></span> Dwarf</div>
-                        <div><span class="dumpSwatch" style="background:#ff70c0"></span> Distant (simulation only)</div>
+                        <div><span class="dumpSwatch" style="background:#ff70c0"></span> Distant</div>
                         <div id="dumpKey"></div>
                     </div>
                     <div class="tabButton" title="US Signals">

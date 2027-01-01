@@ -33,6 +33,23 @@ const hoverPixels = 10;
 
 /** Of the mainline highlight when it is shown on its own. */
 const mainlineColor = '#00e676';
+const variableLabels = {
+    trainLength: 'Train length, m',
+    locoLength: 'Loco length, m',
+    visibilityRange: 'Visibility range, m',
+    visibilityAngle: 'Visibility angle, deg',
+    distantMinDistance: 'Distant min distance, m',
+    distantMaxDistance: 'Distant max distance, m',
+    minBlockLength: 'Minimal block length, m',
+    maxBlockLength: 'Maximal block length, m',
+    trainWidth: 'Train width, m',
+    mastOffset: 'Mast offset from train width, m',
+    dwarfOffset: 'Dwarf offset from train width, m',
+    mastBackoffMin: 'Mast backoff minimum, m',
+    mastBackoffMax: 'Mast backoff maximum, m',
+    dwarfBackoffMin: 'Dwarf backoff minimum, m',
+    dwarfBackoffMax: 'Dwarf backoff maximum, m',
+};
 const layers = {signals: true, distants: true, skipped: false, map: true, mainline: true};
 
 let dump = null;
@@ -66,21 +83,22 @@ export function initialize(){
         localStorage.setItem(passengerJobsKey, passengerJobs);
         show();
     });
-    for(const name of ['trainLength', 'minBlockLength']){
+    const inputs = document.getElementById('simulationVariables');
+    for(const [name, label] of Object.entries(variableLabels)){
+        inputs.insertAdjacentHTML('beforeend', `<div><label>${label} <input id="simulation_${name}" type="number" min="0" step="any"></label></div>`);
         const input = document.getElementById('simulation_'+name);
         const key = 'dvmap_simulation_'+name;
-        const accepted = value => Number.isInteger(value) && value >= 1;
-        const stored = Number(localStorage.getItem(key));
-        if(accepted(stored)) variables[name] = stored;
+        const accepted = text => text !== null && text !== '' && Number(text) >= 0;
+        const stored = localStorage.getItem(key);
+        if(accepted(stored)) variables[name] = Number(stored);
         input.value = variables[name];
         input.addEventListener('change', () => {
-            const value = Number(input.value);
-            if(!accepted(value)){
+            if(!accepted(input.value)){
                 input.value = variables[name];
                 return;
             }
-            variables[name] = value;
-            localStorage.setItem(key, value);
+            variables[name] = Number(input.value);
+            localStorage.setItem(key, input.value);
             show();
         });
     }
@@ -149,7 +167,7 @@ async function show(){
 
     if(!trackFile) return;
     setDump(null);
-    setStatus('Placing signals...');
+    setStatus('Mapping stations...');
     try{
         const load = async file => (await fetch(file, {cache: 'no-cache'})).json();
         const [trackData, pois] = await Promise.all([load(trackFile), load('poi_dv.json')]);
@@ -158,8 +176,7 @@ async function show(){
         if(current != request) return;
         const result = simulate(trackData, passengerJobs, pois);
         setDump(prepare(result));
-        const {masts, dwarfs, distants, noRoom} = result.counts;
-        setStatus(`${masts} masts, ${dwarfs} dwarfs, ${distants} distants, no room for ${noRoom}.`);
+        setStatus('Signal placement is archived: the simulation shows the station map only.');
     }catch(error){
         console.error(error);
         setStatus(`The simulation failed: ${error.message}`);
