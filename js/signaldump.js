@@ -7,6 +7,7 @@
 
 import * as MapData from './mapdata.js';
 import {simulate} from './sim/simulate.js';
+import {variables} from './sim/variables.js';
 
 const storageKey = 'signalDump';
 const modeKey = 'signalDumpMode';
@@ -63,6 +64,24 @@ export function initialize(){
         localStorage.setItem(passengerJobsKey, passengerJobs);
         show();
     });
+    for(const name of ['trainLength', 'minBlockLength']){
+        const input = document.getElementById('simulation_'+name);
+        const key = 'dvmap_simulation_'+name;
+        const accepted = value => Number.isInteger(value) && value >= 1;
+        const stored = Number(localStorage.getItem(key));
+        if(accepted(stored)) variables[name] = stored;
+        input.value = variables[name];
+        input.addEventListener('change', () => {
+            const value = Number(input.value);
+            if(!accepted(value)){
+                input.value = variables[name];
+                return;
+            }
+            variables[name] = value;
+            localStorage.setItem(key, value);
+            show();
+        });
+    }
     document.getElementById('simulationRun').addEventListener('click', show);
 
     const container = document.getElementById('mapContainer');

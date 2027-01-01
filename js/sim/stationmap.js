@@ -12,7 +12,6 @@ const maxStationJoinLength = 600;
 // const shuntingLimit = 300;
 // const balloonSearch = 600;
 // const maxLimitRounds = 20;
-const minBlockLength = 600;
 /** A curve tighter than this is driven slower. */
 const tightRadius = 170;
 /** How much longer a metre of tight curve takes: 90 km/h against 40. */
@@ -768,7 +767,7 @@ export class StationMap {
                 const sw = this.switchOf[t];
                 if(sw){
                     if(sw.tracks.every(unused)) add(sw.tracks);
-                }else if(road(t) < minBlockLength){
+                }else if(road(t) < this.variables.minBlockLength){
                     add([t]);
                 }
             }

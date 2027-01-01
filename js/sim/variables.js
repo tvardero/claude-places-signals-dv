@@ -3,7 +3,9 @@
 /* The rulebook "test": signalPlacementVariables. Lengths and distances in metres. Edit and reload the page. */
 
 const values = {
-    trainLength: 200,
+    // Set from the US Signals tab: the "shunting limit length (train length)" and "minimal block length" of the map's old signal logic.
+    trainLength: 300,
+    minBlockLength: 600,
     maxDistantDistance: 800,
     minDistantDistance: 400,
     distantSwitchGap: 100,
