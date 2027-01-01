@@ -209,7 +209,10 @@ export function placeSignals(map){
             for(let d=Math.max(travelled, least); d <= end; d += step){
                 const {at, mast} = place(d);
                 const trainClear = !near(at, at.y, v.trainWidth, behind);
-                const clear = trainClear && !near(mast, at.y, offset - 0.2, onPath);
+                // Inside stations tracks run side by side: the mast's box must stay out of the room of the train on the next one.
+                // Outside them a little overlap is let pass.
+                const room = inside ? v.trainWidth/2 + (dwarf ? dwarfWidth : mastWidth)/2 : offset - 0.2;
+                const clear = trainClear && !near(mast, at.y, room, onPath);
                 // Outside stations the destined spot has room for the mast too.
                 if(inside ? trainClear : clear) spot ??= d;
                 let why, here = false;
