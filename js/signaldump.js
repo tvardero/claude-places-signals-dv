@@ -31,7 +31,7 @@ const skippedZoom = 0.25;
 /** Screen pixels around the cursor that still count as pointing at something. */
 const hoverPixels = 10;
 
-const layers = {signals: true, distants: true, skipped: false, map: true};
+const layers = {signals: true, distants: true, skipped: false, map: true, mainline: true};
 
 let dump = null;
 let mode = localStorage.getItem(modeKey) ?? 'dump';
@@ -251,7 +251,7 @@ export function drawTracks(ctx, trackWidth){
         ctx.stroke();
 
         // The mainline through a station or to a platform.
-        if(track.mainline && track.category != 'Mainline' && track.category != 'Post'){
+        if(layers.mainline && track.mainline && track.category != 'Mainline' && track.category != 'Post'){
             ctx.globalAlpha = 1;
             ctx.lineWidth = Math.max(trackWidth*0.4, view.pixelRatio);
             ctx.strokeStyle = '#fff';
