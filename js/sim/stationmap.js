@@ -5,7 +5,7 @@
  * mod's way of finding the mainline through stations is archived on the branch archive/us-mainline, to be redone.
  */
 
-import {all, union} from './util.js';
+import {all, union, Heap} from './util.js';
 
 const maxGrowLength = 600;
 const maxYardSwitchTravel = 200;
@@ -88,8 +88,9 @@ export class StationMap {
 
     /**
      * The mainline is the tracks sorted as mainline, the posts, and the outbound, passenger and passthrough tracks, with
-     * the storage tracks if trains are to depart from them; then every way through a station from one of its entries to
-     * another, or back to the same one.
+     * the storage tracks if trains are to depart from them. A track of these in a station, with no way over the mainline to
+     * a station entry from either side, then gets the shortest way out from each side. Last comes every way through a
+     * station from one of its entries to another, or back to the same one.
      */
     findMainline(){
         const uses = new Set(['O', 'LP']);
@@ -97,15 +98,13 @@ export class StationMap {
         this.tracks.forEach((info, t) => {
             info.mainline = StationMap.openLine(info) || uses.has(this.parsed[t].usage) || this.platforms.has(t) || this.isPassthrough(t);
         });
+        this.findPassing();
+        for(const t of this.tracksToExits()) this.tracks[t].mainline = true;
         for(const t of this.tracksBetweenEntries()) this.tracks[t].mainline = true;
     }
 
-    /**
-     * The tracks of all ways from a station entry, where the station ends and the mainline outside it starts, to a station
-     * entry, without reversing. Of the named yard tracks, only those already on the mainline and those of A yards are
-     * run over. A way may not use a track twice.
-     */
-    tracksBetweenEntries(){
+    /** Which tracks a train can run between without reversing, and where it leaves a station. */
+    findPassing(){
         const toeTracks = new Set();
         const switchNodes = new Set();
         for(const sw of this.layout.switches){
@@ -114,22 +113,79 @@ export class StationMap {
             switchNodes.add(node);
         }
         // Trains pass a switch between the single track and one leg.
-        const canPass = (node, from, to) =>
+        this.canPass = (node, from, to) =>
             from != to && (!switchNodes.has(node) || toeTracks.has(node+','+from) != toeTracks.has(node+','+to));
+        this.leaves = (node, from) =>
+            this.touching[node].some(line => StationMap.openLine(this.tracks[line]) && this.canPass(node, from, line));
+    }
 
+    /**
+     * The shortest way from a track, leaving it by this node, to a station exit, over the station tracks that may be run
+     * over. Gives the tracks after it, or null if there is none.
+     */
+    shortestExit(first, node, usable){
+        const open = new Heap();
+        open.push([0, first, node]);
+        const previous = new Map([[first+','+node, null]]);
+        const best = new Map([[first+','+node, 0]]);
+
+        while(open.size){
+            const [length, track, at] = open.pop();
+            const key = track+','+at;
+            if(length > best.get(key)) continue;
+
+            if(this.leaves(at, track)){
+                const way = [];
+                for(let k=key; previous.get(k) != null; k=previous.get(k)) way.push(Number(k.split(',')[0]));
+                return way;
+            }
+
+            for(const next of this.touching[at]){
+                if(!usable(next) || !this.canPass(at, track, next)) continue;
+                const to = this.other(next, at);
+                const total = length + this.length[next];
+                const nextKey = next+','+to;
+                if(best.has(nextKey) && best.get(nextKey) <= total) continue;
+                best.set(nextKey, total);
+                previous.set(nextKey, key);
+                open.push([total, next, to]);
+            }
+        }
+        return null;
+    }
+
+    /** The shortest ways out of the mainline tracks of a station that no mainline joins to an entry yet. */
+    tracksToExits(){
+        const marked = t => StationMap.inStation(this.tracks[t]) && this.tracks[t].mainline;
+        const allowed = t => StationMap.inStation(this.tracks[t])
+            && (!this.isNamedYard(t) || this.tracks[t].mainline || this.isExtraYard(t));
+
+        const found = new Set();
+        for(let t=0; t<this.count; t++){
+            if(!marked(t)) continue;
+            // The way leaving by an end starts towards that end.
+            if(this.ends[t].some(node => this.shortestExit(t, node, marked))) continue;
+            for(const node of this.ends[t]) union(found, this.shortestExit(t, node, allowed) ?? []);
+        }
+        return found;
+    }
+
+    /**
+     * The tracks of all ways from a station entry, where the station ends and the mainline outside it starts, to a station
+     * entry, without reversing. Of the named yard tracks, only those already on the mainline and those of A yards are
+     * run over. A way may not use a track twice.
+     */
+    tracksBetweenEntries(){
         const open = t => StationMap.inStation(this.tracks[t])
             && (!this.isNamedYard(t) || this.tracks[t].mainline || this.isExtraYard(t));
-        const leaves = (node, from) =>
-            this.touching[node].some(line => StationMap.openLine(this.tracks[line]) && canPass(node, from, line));
-
         const found = new Set();
         const way = new Set();
         /** Follows every way on from this track, which is left by this node. */
         const follow = (track, node) => {
             way.add(track);
-            if(leaves(node, track)) union(found, way);
+            if(this.leaves(node, track)) union(found, way);
             for(const next of this.touching[node]){
-                if(!way.has(next) && open(next) && canPass(node, track, next)) follow(next, this.other(next, node));
+                if(!way.has(next) && open(next) && this.canPass(node, track, next)) follow(next, this.other(next, node));
             }
             way.delete(track);
         };
@@ -137,7 +193,7 @@ export class StationMap {
         for(let first=0; first<this.count; first++){
             if(!open(first)) continue;
             for(const node of this.ends[first]){
-                if(leaves(node, first)) follow(first, this.other(first, node));
+                if(this.leaves(node, first)) follow(first, this.other(first, node));
             }
         }
         return found;
