@@ -89,7 +89,8 @@ export class StationMap {
     /**
      * The mainline is the tracks sorted as mainline, the posts, and the passenger and passthrough tracks. A track of these
      * in a station, with no way over the mainline to a station entry from either side, then gets from each side the shortest
-     * way to every station exit. Last comes every way through a station from one of its entries to another, or back to the
+     * way to every station exit. Then a "--" track with an end that no station exit can be reached from leaves the mainline.
+     * Last comes every way through a station from one of its entries to another, or back to the
      * same one.
      */
     findMainline(){
@@ -98,6 +99,7 @@ export class StationMap {
         });
         this.findPassing();
         for(const t of this.tracksToExits()) this.tracks[t].mainline = true;
+        for(const t of this.deadEnded()) this.tracks[t].mainline = false;
         for(const t of this.tracksBetweenEntries()) this.tracks[t].mainline = true;
     }
 
@@ -169,6 +171,13 @@ export class StationMap {
             }
         }
         return found;
+    }
+
+    /** The mainline "--" tracks of a station with an end that no way leads from to a station exit. */
+    deadEnded(){
+        const inStation = t => StationMap.inStation(this.tracks[t]);
+        return all(this.count, t => inStation(t) && this.tracks[t].mainline && this.layout.tracks[t].name.includes('[--]')
+            && this.ends[t].some(node => !this.shortestExits(t, node, inStation).length));
     }
 
     /**
