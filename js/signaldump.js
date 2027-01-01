@@ -82,6 +82,14 @@ export function initialize(){
             show();
         });
     }
+    const storage = document.getElementById('simulationDepartFromStorage');
+    const storageTracksKey = 'dvmap_simulation_departFromStorage';
+    storage.checked = variables.departFromStorage = localStorage.getItem(storageTracksKey) == 'true';
+    storage.addEventListener('change', () => {
+        variables.departFromStorage = storage.checked;
+        localStorage.setItem(storageTracksKey, storage.checked);
+        show();
+    });
     document.getElementById('simulationRun').addEventListener('click', show);
 
     const container = document.getElementById('mapContainer');

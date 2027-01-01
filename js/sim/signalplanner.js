@@ -19,6 +19,7 @@ import {StationMap, numberedTrack} from './stationmap.js';
 export const noRoom = 'no room clear of the neighbouring tracks';
 
 const platformExit = 'exit from a passenger platform';
+const storageExit = 'exit from a storage track';
 const cellSize = 8;
 /** How far from its track the place of a rural platform may be. */
 const platformReach = 15;
@@ -265,6 +266,7 @@ class SignalPlanner {
                 && (this.links.get(at).yardTrack != null || this.links.get(at).length >= this.variables.yardLeadLength)
                 && this.stand(this.links.get(at), portOf(at))) ?? key;
 
+            if(this.isStorageExit(link)) this.mastExits.set(spot, storageExit);
             found.set(spot, this.links.get(spot).category == 'Service' ? 'exit of a service area'
                 : this.links.get(spot).yardTrack != null ? 'yard track exit'
                 : 'lead out of a yard');
@@ -405,9 +407,17 @@ class SignalPlanner {
         return this.map.tracks[track].mainline && numberedTrack.test(this.layout.tracks[track].name);
     }
 
+    /** Whether the link runs over a storage track that trains are to depart from. */
+    isStorageExit(link){
+        return this.variables.departFromStorage
+            && link.parts.some(([t]) => ['S', 'SP'].includes(numberedTrack.exec(this.layout.tracks[t].name)?.groups.use));
+    }
+
     /** Why trains leaving along this numbered track come to a mast, if they do. */
     mastFor(link){
         if(link.parts.some(([t]) => this.isPlatform(t))) return platformExit;
+
+        if(this.isStorageExit(link)) return storageExit;
 
         // Only in a yard with signals of its own: the others have just their ways out.
         return link.parts.some(([t]) => this.onMainline(t) && this.map.mainlineYards.has(yardName(this.layout.tracks[t].name)))
