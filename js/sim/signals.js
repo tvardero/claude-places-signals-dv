@@ -9,7 +9,7 @@
  * - Then entry signals with less than a minimal block of track before them are dropped, and those inside posts with
  *   less than a train length of it.
  * Inside stations:
- * - Mainline passthrough tracks are signalled at both ends, and so is the longest segment of each mainline named yard
+ * - Mainline passthrough tracks are signalled at both ends, and so is every segment that long of a mainline named yard
  *   track.
  * - Switches on the mainline are signalled, except a station's entry switches and yard switches. Exits from other tracks
  *   onto the mainline and rail crossings are signalled, the latter not on named yard or passthrough tracks.
@@ -357,9 +357,9 @@ export function placeSignals(map){
         }
     }
 
-    // Named yard tracks of the mainline. Switches and crossings cut one into segments, of which only the longest is
-    // signalled.
-    const longest = new Map();
+    // Named yard tracks of the mainline. Switches and crossings cut one into segments, and each segment at least as long
+    // as a passthrough track is signalled.
+    const segments = [];
     const cut = new Set();
     for(let first=0; first<map.count; first++){
         const name = layout.tracks[first].name;
@@ -390,10 +390,10 @@ export function placeSignals(map){
         segment(open, {t, node: map.other(t, towards), start: 0}, length);
 
         function segment(from, to, length){
-            if(length > (longest.get(name)?.length ?? 0)) longest.set(name, {length, ends: [from, to]});
+            if(length >= v.passthroughLength) segments.push([from, to]);
         }
     }
-    for(const {ends} of longest.values()){
+    for(const ends of segments){
         for(const {t, node, start} of ends){
             if(leads(t, node) || start) stand(t, node, 'mainline yard or passthrough track', {inside: true, start});
         }
