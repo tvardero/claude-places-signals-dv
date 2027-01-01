@@ -10,6 +10,87 @@
 export const distance = (a, b) => Math.sqrt((a.x-b.x)**2 + (a.y-b.y)**2 + (a.z-b.z)**2);
 const flat = (a, b) => Math.sqrt((a.x-b.x)**2 + (a.z-b.z)**2);
 
+/** The posted speed of a curve of this radius, as the map's speed signs have it. */
+function radiusToSpeed(radius){
+    const limits = [[50, 10], [70, 20], [95, 30], [130, 40], [170, 50], [230, 60], [360, 70], [700, 80], [900, 90], [1200, 100]];
+    return limits.find(([below]) => radius < below)?.[1] ?? 120;
+}
+
+/** The highest posted speed along a track, worked out as the map does. */
+function maxSpeed(name, controls){
+    const yard = /^\[(#|Y)\]/.test(name) || name.includes('Turntable Track');
+    if(/^\[Y\].*Abandoned/.test(name)) return 0;
+
+    let highest = 0;
+    for(let k=0; k+1<controls.length; k++){
+        const [a, b, c, d] = [controls[k].position, controls[k].h2, controls[k+1].h1, controls[k+1].position];
+        let sum = 0, count = 0;
+        for(let i=0; i<80; i++){
+            const t = i/80, u = 1-t;
+            const v = ['x', 'y', 'z'].map(j => 3*u*u*(b[j]-a[j]) + 6*u*t*(c[j]-b[j]) + 3*t*t*(d[j]-c[j]));
+            const w = ['x', 'y', 'z'].map(j => 6*u*(c[j]-2*b[j]+a[j]) + 6*t*(d[j]-2*c[j]+b[j]));
+            const curvature = Math.hypot(v[1]*w[2]-v[2]*w[1], v[2]*w[0]-v[0]*w[2], v[0]*w[1]-v[1]*w[0])/Math.hypot(...v)**3;
+            if(Number.isNaN(curvature)) continue;
+            sum += curvature;
+            count++;
+        }
+        highest = Math.max(highest, radiusToSpeed(1/((sum/count) || 1e-8)));
+    }
+    return yard ? Math.min(highest, 50) : highest;
+}
+
+const crossingCell = 16;
+/** Tracks this far apart in height cross on a bridge. */
+const sameLevel = 2;
+/** Tracks meeting this near an end of one are a junction, not a crossing. */
+const joint = 3;
+
+/** Where two tracks cross each other: for each of the two, how far along it. */
+export function findCrossings(layout){
+    const grid = new Map();
+    const along = layout.tracks.map((track, t) => {
+        const points = track.points;
+        const result = new Array(points.length).fill(0);
+        for(let i=0; i+1<points.length; i++){
+            result[i+1] = result[i] + distance(points[i], points[i+1]);
+            const keys = new Set([points[i], points[i+1]].map(p => `${Math.floor(p.x/crossingCell)},${Math.floor(p.z/crossingCell)}`));
+            for(const key of keys){
+                if(!grid.has(key)) grid.set(key, []);
+                grid.get(key).push([t, i]);
+            }
+        }
+        return result;
+    });
+
+    const found = new Map();
+    for(const cell of grid.values()){
+        for(const [a, i] of cell){
+            for(const [b, j] of cell){
+                if(a >= b) continue;
+                const p = layout.tracks[a].points[i], q = layout.tracks[a].points[i+1];
+                const r = layout.tracks[b].points[j], s = layout.tracks[b].points[j+1];
+                const dx = q.x-p.x, dz = q.z-p.z;
+                const ex = s.x-r.x, ez = s.z-r.z;
+                const cross = dx*ez - dz*ex;
+                if(Math.abs(cross) < 1e-9) continue;
+
+                const u = ((r.x-p.x)*ez - (r.z-p.z)*ex)/cross;
+                const v = ((r.x-p.x)*dz - (r.z-p.z)*dx)/cross;
+                if(u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+                if(Math.abs(p.y + u*(q.y-p.y) - r.y - v*(s.y-r.y)) > sameLevel) continue;
+
+                const atA = along[a][i] + u*(along[a][i+1] - along[a][i]);
+                const atB = along[b][j] + v*(along[b][j+1] - along[b][j]);
+                if(Math.min(atA, along[a][along[a].length-1] - atA) < joint || Math.min(atB, along[b][along[b].length-1] - atB) < joint) continue;
+
+                found.set(`${a},${b},${Math.round(p.x + u*dx)},${Math.round(p.z + u*dz)}`, {a, atA, b, atB});
+            }
+        }
+    }
+
+    return [...found.values()].flatMap(c => [{track: c.a, distance: c.atA}, {track: c.b, distance: c.atB}]);
+}
+
 export const isThrough = name => name.startsWith('[track through]');
 
 /** Points about a metre apart along a bezier track. */
@@ -39,7 +120,7 @@ export function buildLayout(trackData){
         const points = sample(item.points);
         let length = 0;
         for(let i=1; i<points.length; i++) length += distance(points[i-1], points[i]);
-        return {name: item.name, points, length, start: null, end: null};
+        return {name: item.name, points, length, speed: maxSpeed(item.name, item.points), start: null, end: null};
     });
     const switches = [];
 
