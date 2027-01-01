@@ -18,5 +18,5 @@ tab or drop it on the map. Pick the track layout in the settings that matches th
 and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. The simulated
 signal placement is archived on the branch `archive/us-signal-placement`, so no signals are simulated. The mod's
 mainline detection is archived on `archive/us-mainline`; for now the mainline is the open line, the posts and the outbound, passenger,
-passthrough and (optionally) storage tracks. The numbers are set in the
+passthrough and (optionally) storage tracks, and every way between station entries. The numbers are set in the
 tab and their defaults are in `js/sim/variables.js`.
