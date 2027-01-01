@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * Port of the mod's Placement/StationMap*.cs: sorts every track into stations, posts and spurs. No track is marked as
- * mainline: that part is archived on the branch archive/us-mainline, to be redone.
+ * Port of the mod's Placement/StationMap*.cs: sorts every track into stations, posts, spurs and the mainline. The
+ * mod's way of finding the mainline through stations is archived on the branch archive/us-mainline, to be redone.
  */
 
 import {all, union} from './util.js';
@@ -31,7 +31,7 @@ function parse(name){
 }
 
 export class StationMap {
-    /** Passenger platform tracks besides those named "-LP". Not read until the mainline is redone. */
+    /** Passenger platform tracks besides those named "-LP". Not read yet. */
     platforms = new Set();
 
     /** Tracks with a service point on them, set before the tracks are sorted. */
@@ -74,6 +74,7 @@ export class StationMap {
         for(const at of servicePoints) map.serviceTracks.add(map.trackAt(at));
         map.categorise();
         map.findPosts();
+        map.findMainline();
         return map;
     }
 
@@ -83,6 +84,11 @@ export class StationMap {
 
     static openLine(info){
         return info.category == 'Mainline' || info.category == 'Post';
+    }
+
+    /** To begin with, the mainline is the tracks sorted as mainline and the posts. */
+    findMainline(){
+        for(const info of this.tracks) info.mainline = StationMap.openLine(info);
     }
 
     /** Gives the two ends of every track the number of the point where they are. */
