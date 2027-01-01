@@ -93,10 +93,8 @@ export class StationMap {
      * station from one of its entries to another, or back to the same one.
      */
     findMainline(){
-        const uses = new Set(['O', 'LP']);
-        if(this.variables.departFromStorage) uses.add('S').add('SP');
         this.tracks.forEach((info, t) => {
-            info.mainline = StationMap.openLine(info) || uses.has(this.parsed[t].usage) || this.platforms.has(t) || this.isPassthrough(t);
+            info.mainline = StationMap.openLine(info) || this.parsed[t].usage == 'LP' || this.platforms.has(t) || this.isPassthrough(t);
         });
         this.findPassing();
         for(const t of this.tracksToExits()) this.tracks[t].mainline = true;
