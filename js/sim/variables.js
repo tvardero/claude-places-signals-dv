@@ -18,6 +18,8 @@ export const variables = {
     /** Longer blocks are to be split for ABS. */
     maxBlockLength: 1500,
     trainWidth: 3.5,
+    /** A "--" track at least this long is a passthrough track, a shorter one is a piece of a ladder. */
+    passthroughLength: 100,
     /** From the side of a train to the left edge of a mast's bounding box. */
     mastOffset: 0.1,
     /** The same for a dwarf. */

@@ -87,15 +87,20 @@ export class StationMap {
     }
 
     /**
-     * To begin with, the mainline is the tracks sorted as mainline, the posts, and the outbound and passenger tracks, with
-     * the storage tracks if trains are to depart from them. No way between them is searched for yet.
+     * To begin with, the mainline is the tracks sorted as mainline, the posts, and the outbound, passenger and
+     * passthrough tracks, with the storage tracks if trains are to depart from them. No way between them is searched for yet.
      */
     findMainline(){
         const uses = new Set(['O', 'LP']);
         if(this.variables.departFromStorage) uses.add('S').add('SP');
         this.tracks.forEach((info, t) => {
-            info.mainline = StationMap.openLine(info) || uses.has(this.parsed[t].usage) || this.platforms.has(t);
+            info.mainline = StationMap.openLine(info) || uses.has(this.parsed[t].usage) || this.platforms.has(t) || this.isPassthrough(t);
         });
+    }
+
+    isPassthrough(t){
+        const name = this.layout.tracks[t].name;
+        return name.startsWith('[Y]') && name.includes('[--]') && this.length[t] >= this.variables.passthroughLength;
     }
 
     /** Gives the two ends of every track the number of the point where they are. */

@@ -43,6 +43,7 @@ const variableLabels = {
     minBlockLength: 'Minimal block length, m',
     maxBlockLength: 'Maximal block length, m',
     trainWidth: 'Train width, m',
+    passthroughLength: '"--" track length to be passthrough, m',
     mastOffset: 'Mast offset from train width, m',
     dwarfOffset: 'Dwarf offset from train width, m',
     mastBackoffMin: 'Mast backoff minimum, m',
