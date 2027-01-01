@@ -31,6 +31,8 @@ const searchReach = 300;
 const moveReach = 1000;
 /** Signals of one direction this near each other on a track are one. */
 const sameSignal = 3;
+/** Signals of one direction following each other this closely are a double. */
+const doubleReach = 10;
 /** The highest speed that is still medium. */
 const mediumSpeed = 59;
 
@@ -377,6 +379,24 @@ export function placeSignals(map){
         list.splice(list.indexOf(s), 1);
         const [first, node, start] = s.origin;
         stand(first, node, s.signal.rule, {inside: true, start, forceDwarf: true});
+    }
+
+    // Two ways of finding places can put two signals for one direction side by side. The one outside stations stays, or
+    // else the first a train comes to, which is the farther one from the switch.
+    const remove = s => {
+        const list = standing.get(s.t+','+s.to);
+        if(list.includes(s)) list.splice(list.indexOf(s), 1);
+    };
+    for(const s of [...standing.values()].flat()){
+        if(!standing.get(s.t+','+s.to).includes(s)) continue;
+        for(const n of nextSignals(s, doubleReach)){
+            if(!n.other || n.apart >= doubleReach) continue;
+            if(s.inside && !n.other.inside){
+                remove(s);
+                break;
+            }
+            if(n.other.inside) remove(n.other);
+        }
     }
 
     const all = [...standing.values()].flat();
