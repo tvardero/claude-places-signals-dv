@@ -16,5 +16,6 @@ tab or drop it on the map. Pick the track layout in the settings that matches th
 
 "Simulated placement" in the same tab runs a JavaScript copy of the mod's station map (`js/sim/`, taken from mod commit 066c2a5
 and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. The simulated
-signal placement is archived on the branch `archive/us-signal-placement`, so no signals are simulated. The numbers are set in the
+signal placement is archived on the branch `archive/us-signal-placement`, so no signals are simulated. The mainline
+detection is archived on `archive/us-mainline`, so nothing is highlighted as mainline. The numbers are set in the
 tab and their defaults are in `js/sim/variables.js`.
