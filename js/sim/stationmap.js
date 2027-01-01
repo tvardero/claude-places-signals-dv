@@ -8,6 +8,8 @@ import {all, union, Heap} from './util.js';
 const maxGrowLength = 600;
 const maxYardSwitchTravel = 200;
 const maxYardSwitchDepth = 3;
+/** A service point this near a track is on it. */
+const servicePointReach = 2;
 const maxStationJoinLength = 600;
 // const shuntingLimit = 300;
 // const balloonSearch = 600;
@@ -34,6 +36,9 @@ function parse(name){
 export class StationMap {
     /** The yards the mainline runs through, such as "HB]_[B". */
     mainlineYards = new Set();
+
+    /** Tracks with a service point on them, set before the tracks are sorted. */
+    serviceTracks = new Set();
 
     constructor(layout, variables){
         this.layout = layout;
@@ -66,8 +71,9 @@ export class StationMap {
         }
     }
 
-    static build(layout, variables, platforms){
+    static build(layout, variables, platforms, servicePoints = []){
         const map = new StationMap(layout, variables);
+        for(const at of servicePoints) map.serviceTracks.add(map.trackAt(at));
         map.categorise();
         map.findPosts();
         map.findMainline(platforms);
@@ -113,6 +119,21 @@ export class StationMap {
         this.nodes = numbers.size;
     }
 
+    /** The track nearest to a place on the map. */
+    trackAt(at){
+        let best = -1;
+        let nearest = servicePointReach;
+        this.layout.tracks.forEach((track, t) => {
+            for(const p of track.points){
+                const away = Math.hypot(p.x-at.x, p.z-at.z);
+                if(away >= nearest) continue;
+                nearest = away;
+                best = t;
+            }
+        });
+        return best;
+    }
+
     end(track, start){
         return this.ends[track][start ? 0 : 1];
     }
@@ -151,7 +172,7 @@ export class StationMap {
 
     isServiceName(t){
         const p = this.parsed[t];
-        return p.turntable || this.isParking(t)
+        return p.turntable || this.serviceTracks.has(t) || this.isParking(t)
             || (p.yard && p.station != null && (p.usage == 'D' || p.name == 'M' || (p.name?.startsWith('T') ?? false)));
     }
 
@@ -413,7 +434,7 @@ export class StationMap {
                 let found = null;
 
                 const unnamedOf = (node, station) =>
-                    this.touching[node].some(o => !sw.tracks.includes(o) && unnamed(o) && this.parsed[o].station == station);
+                    this.touching[node].some(o => !sw.tracks.includes(o) && !excluded.has(o) && unnamed(o) && this.parsed[o].station == station);
 
                 for(const group of [...toe, ...heels.flat()]){
                     const inToe = has(toe, group);

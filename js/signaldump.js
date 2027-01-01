@@ -141,11 +141,12 @@ async function show(){
     setDump(null);
     setStatus('Placing signals...');
     try{
-        const trackData = await (await fetch(trackFile, {cache: 'no-cache'})).json();
+        const load = async file => (await fetch(file, {cache: 'no-cache'})).json();
+        const [trackData, pois] = await Promise.all([load(trackFile), load('poi_dv.json')]);
         // Let the status be painted before the page is busy.
         await new Promise(resolve => setTimeout(resolve, 30));
         if(current != request) return;
-        const result = simulate(trackData, passengerJobs);
+        const result = simulate(trackData, passengerJobs, pois);
         setDump(prepare(result));
         const {masts, dwarfs, distants, noRoom} = result.counts;
         setStatus(`${masts} masts, ${dwarfs} dwarfs, ${distants} distants, no room for ${noRoom}.`);

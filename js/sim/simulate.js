@@ -238,14 +238,19 @@ function thin(points){
     return line;
 }
 
+/** Where the map's points of interest have a service point: repair, diesel or charger. */
+function servicePoints(pois){
+    return pois.flatMap(poi => poi.children ?? []).filter(child => child.type == 'service').map(child => child.position);
+}
+
 /**
  * @param {object[]} trackData - The content of a trackdata_*.json of the map.
  * @param {boolean} passengerJobs - Whether to count the platforms of Passenger Jobs.
  * @returns {object} The result in the shape of a SignalDump.json.
  */
-export function simulate(trackData, passengerJobs){
+export function simulate(trackData, passengerJobs, pois){
     const layout = buildLayout(trackData);
-    const {signals, skipped, map} = plan(layout, variables, passengerJobs ? passengerJobsPlatforms : '');
+    const {signals, skipped, map} = plan(layout, variables, passengerJobs ? passengerJobsPlatforms : '', servicePoints(pois));
     const names = signalNames(layout, map, signals);
     const distants = planDistants(layout, map, signals);
 

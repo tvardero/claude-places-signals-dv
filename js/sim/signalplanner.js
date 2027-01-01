@@ -31,8 +31,9 @@ const side = (sw, port) => sw*4 + port;
 const switchOf = key => key >> 2;
 const portOf = key => key & 3;
 
-export function plan(layout, variables, platforms = ''){
+export function plan(layout, variables, platforms = '', servicePoints = []){
     const planner = new SignalPlanner(layout, variables);
+    planner.servicePoints = servicePoints;
     planner.findPlatforms(platforms);
     return planner.run();
 }
@@ -104,7 +105,7 @@ class SignalPlanner {
     }
 
     run(){
-        this.map = StationMap.build(this.layout, this.variables, this.platforms);
+        this.map = StationMap.build(this.layout, this.variables, this.platforms, this.servicePoints);
         this.buildGrid();
         this.buildLinks();
         this.findCrossings();
