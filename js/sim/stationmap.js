@@ -89,7 +89,7 @@ export class StationMap {
     /**
      * The mainline is the tracks sorted as mainline, the posts, and the outbound, passenger and passthrough tracks, with
      * the storage tracks if trains are to depart from them. A track of these in a station, with no way over the mainline to
-     * a station entry from either side, then gets the shortest way out from each side. Last comes every way through a
+     * a station entry from either side, then gets from each side the shortest way to every station exit. Last comes every way through a
      * station from one of its entries to another, or back to the same one.
      */
     findMainline(){
@@ -120,10 +120,11 @@ export class StationMap {
     }
 
     /**
-     * The shortest way from a track, leaving it by this node, to a station exit, over the station tracks that may be run
-     * over. Gives the tracks after it, or null if there is none.
+     * The shortest ways from a track, leaving it by this node, to each station exit it can reach over the station tracks
+     * that may be run over. Gives for every exit, nearest first, the tracks of the way after the first one.
      */
-    shortestExit(first, node, usable){
+    shortestExits(first, node, usable){
+        const ways = new Map();
         const open = new Heap();
         open.push([0, first, node]);
         const previous = new Map([[first+','+node, null]]);
@@ -134,10 +135,10 @@ export class StationMap {
             const key = track+','+at;
             if(length > best.get(key)) continue;
 
-            if(this.leaves(at, track)){
+            if(!ways.has(at) && this.leaves(at, track)){
                 const way = [];
                 for(let k=key; previous.get(k) != null; k=previous.get(k)) way.push(Number(k.split(',')[0]));
-                return way;
+                ways.set(at, way);
             }
 
             for(const next of this.touching[at]){
@@ -151,7 +152,7 @@ export class StationMap {
                 open.push([total, next, to]);
             }
         }
-        return null;
+        return [...ways.values()];
     }
 
     /** The shortest ways out of the mainline tracks of a station that no mainline joins to an entry yet. */
@@ -164,8 +165,10 @@ export class StationMap {
         for(let t=0; t<this.count; t++){
             if(!marked(t)) continue;
             // The way leaving by an end starts towards that end.
-            if(this.ends[t].some(node => this.shortestExit(t, node, marked))) continue;
-            for(const node of this.ends[t]) union(found, this.shortestExit(t, node, allowed) ?? []);
+            if(this.ends[t].some(node => this.shortestExits(t, node, marked).length)) continue;
+            for(const node of this.ends[t]){
+                for(const way of this.shortestExits(t, node, allowed)) union(found, way);
+            }
         }
         return found;
     }
