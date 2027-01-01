@@ -9,8 +9,10 @@
  * - Then entry signals with less than a minimal block of track before them are dropped, and those inside posts with
  *   less than a train length of it.
  * Inside stations:
- * - Mainline named yard tracks and passthrough tracks are signalled at both ends.
- * - Switches on the mainline and exits from other tracks onto it are signalled, and so are rail crossings.
+ * - Mainline passthrough tracks are signalled at both ends, and so is the longest segment of each mainline named yard
+ *   track.
+ * - Switches on the mainline are signalled, except a station's entry switches and yard switches. Exits from other tracks
+ *   onto the mainline and rail crossings are signalled.
  * - On the mainline a signal with less than a train length of track before it is dropped, unless that track is a named
  *   yard or passthrough track. Off the mainline one with less than a locomotive length moves back until it has that much.
  * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and trains run at medium
@@ -314,16 +316,75 @@ export function placeSignals(map){
         }));
     }
 
-    // Mainline yard and passthrough tracks of stations.
-    const signalledTrack = t => inStation(t) && map.tracks[t].mainline && (map.isNamedYard(t) || map.isPassthrough(t));
+    // Passthrough tracks of stations' mainline.
+    const passthrough = t => inStation(t) && map.tracks[t].mainline && map.isPassthrough(t);
     const yardDone = new Set();
     for(let first=0; first<map.count; first++){
-        if(!signalledTrack(first) || yardDone.has(first)) continue;
-        const {ends} = road(first, yardDone, signalledTrack);
+        if(!passthrough(first) || yardDone.has(first)) continue;
+        const {ends} = road(first, yardDone, passthrough);
         for(const [t, node] of ends){
             if(leads(t, node)) stand(t, node, 'mainline yard or passthrough track', {inside: true});
         }
     }
+
+    // Named yard tracks of the mainline. Switches and crossings cut one into segments, of which only the longest is
+    // signalled.
+    const longest = new Map();
+    const cut = new Set();
+    for(let first=0; first<map.count; first++){
+        const name = layout.tracks[first].name;
+        const same = t => layout.tracks[t].name == name && inStation(t) && map.tracks[t].mainline;
+        if(!map.isNamedYard(first) || !same(first) || cut.has(first)) continue;
+        const {ends} = road(first, cut, same);
+
+        // From one end of the road to the other, each end of a segment with how far it is before the node faced.
+        const [t0, node0] = ends[0];
+        let t = t0, towards = node0, length = 0;
+        let open = {t: t0, node: node0, start: 0};
+        for(;;){
+            const ahead = map.other(t, towards);
+            const inside = crossingsBefore(t, towards).sort((a, b) => a-b);
+            let at = 0;
+            for(const c of inside){
+                segment(open, {t, node: ahead, start: map.length[t]-c}, length + c - at);
+                open = {t, node: towards, start: c};
+                length = 0;
+                at = c;
+            }
+            length += map.length[t] - at;
+            const next = map.touching[ahead].filter(o => o != t);
+            if(next.length != 1 || !same(next[0])) break;
+            t = next[0];
+            towards = ahead;
+        }
+        segment(open, {t, node: map.other(t, towards), start: 0}, length);
+
+        function segment(from, to, length){
+            if(length > (longest.get(name)?.length ?? 0)) longest.set(name, {length, ends: [from, to]});
+        }
+    }
+    for(const {ends} of longest.values()){
+        for(const {t, node, start} of ends){
+            if(leads(t, node) || start) stand(t, node, 'mainline yard or passthrough track', {inside: true, start});
+        }
+    }
+
+    /** Whether the way from a switch along one of its tracks gets to the open line before any other switch. */
+    const toOpenLine = (t, node) => {
+        const seen = new Set();
+        while(!seen.has(t)){
+            if(!inStation(t)) return StationMap.openLine(map.tracks[t]);
+            seen.add(t);
+            node = map.other(t, node);
+            const next = map.touching[node].filter(o => o != t);
+            if(next.length != 1) return false;
+            t = next[0];
+        }
+        return false;
+    };
+    const entrySwitch = node => map.touching[node].some(t => toOpenLine(t, node));
+    const yardSwitch = node => map.switches.some(sw => sw.toe == node
+        && sw.tracks.some(t => map.tracks[t].category == 'Yard' || map.tracks[t].category == 'ExtraYard'));
 
     // Switches on the mainline, and exits onto it.
     for(let node=0; node<map.nodes; node++){
@@ -331,7 +392,8 @@ export function placeSignals(map){
         for(const from of map.touching[node]){
             if(!inStation(from)) continue;
             const main = map.tracks[from].mainline;
-            if(main && !isSwitch) continue;
+            // A station's entry switches have the entry signals, and yard switches get none.
+            if(main && (!isSwitch || entrySwitch(node) || yardSwitch(node))) continue;
             if(!map.touching[node].some(to => map.canPass(node, from, to) && map.tracks[to].mainline)) continue;
             stand(from, node, main ? 'switch on the mainline' : 'exit to the mainline', {inside: true});
         }
