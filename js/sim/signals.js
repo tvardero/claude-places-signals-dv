@@ -12,7 +12,7 @@
  * - Mainline passthrough tracks are signalled at both ends, and so is the longest segment of each mainline named yard
  *   track.
  * - Switches on the mainline are signalled, except a station's entry switches and yard switches. Exits from other tracks
- *   onto the mainline and rail crossings are signalled.
+ *   onto the mainline and rail crossings are signalled, the latter not on named yard or passthrough tracks.
  * - On the mainline a signal with less than a train length of track before it is dropped, unless that track is a named
  *   yard or passthrough track. Off the mainline one with less than a locomotive length moves back until it has that much.
  * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and either the track behind
@@ -399,9 +399,10 @@ export function placeSignals(map){
         }
     }
 
-    // Rail crossings of stations, from both sides.
+    // Rail crossings of stations, from both sides. Named yard tracks and passthrough tracks are not signalled for them,
+    // only the track that crosses them.
     for(const [t, list] of crossings){
-        if(!inStation(t)) continue;
+        if(!inStation(t) || map.isNamedYard(t) || map.isPassthrough(t)) continue;
         for(const c of list){
             stand(t, map.ends[t][1], 'rail crossing', {inside: true, start: map.length[t]-c});
             stand(t, map.ends[t][0], 'rail crossing', {inside: true, start: c});

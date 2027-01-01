@@ -45,7 +45,7 @@ const sameLevel = 2;
 /** Tracks meeting this near an end of one are a junction, not a crossing. */
 const joint = 3;
 
-/** Where two tracks cross each other: for each of the two, how far along it. */
+/** Where two tracks cross each other: for each of the two, how far along it and which is the other. */
 export function findCrossings(layout){
     const grid = new Map();
     const along = layout.tracks.map((track, t) => {
@@ -88,7 +88,7 @@ export function findCrossings(layout){
         }
     }
 
-    return [...found.values()].flatMap(c => [{track: c.a, distance: c.atA}, {track: c.b, distance: c.atB}]);
+    return [...found.values()].flatMap(c => [{track: c.a, distance: c.atA, other: c.b}, {track: c.b, distance: c.atB, other: c.a}]);
 }
 
 export const isThrough = name => name.startsWith('[track through]');
