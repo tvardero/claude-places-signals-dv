@@ -172,7 +172,7 @@ export class StationMap {
 
     isServiceName(t){
         const p = this.parsed[t];
-        return p.turntable || this.serviceTracks.has(t) || this.isParking(t)
+        return p.turntable || (this.serviceTracks.has(t) && !this.isExtraYard(t)) || this.isParking(t)
             || (p.yard && p.station != null && (p.usage == 'D' || p.name == 'M' || (p.name?.startsWith('T') ?? false)));
     }
 
