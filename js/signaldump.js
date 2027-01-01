@@ -33,6 +33,8 @@ const hoverPixels = 10;
 
 /** Of the mainline highlight when it is shown on its own. */
 const mainlineColor = '#00e676';
+/** Of the yard tracks off the mainline while it is highlighted. A yards are a category of their own, and are left alone. */
+const offMainlineColor = '#ff2020';
 const variableLabels = {
     trainLength: 'Train length, m',
     locoLength: 'Loco length, m',
@@ -263,13 +265,14 @@ export function drawTracks(ctx, trackWidth){
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for(const track of dump.tracks){
-        // Without the station and post map, only the mainline is marked, the open line too.
-        if(!layers.map && !track.mainline) continue;
+        // Without the station and post map, only the mainline and the yard tracks off it are marked.
+        const offMainline = layers.mainline && !track.mainline && track.category == 'Yard';
+        if(!layers.map && !track.mainline && !offMainline) continue;
         ctx.beginPath();
         for(const [x, z] of track.points) ctx.lineTo(view.convertX(x), view.convertY(z));
         ctx.globalAlpha = 0.75;
         ctx.lineWidth = Math.max(trackWidth*1.6, 4*view.pixelRatio);
-        ctx.strokeStyle = layers.map ? categories[track.category]?.color ?? '#fff' : mainlineColor;
+        ctx.strokeStyle = offMainline ? offMainlineColor : layers.map ? categories[track.category]?.color ?? '#fff' : mainlineColor;
         ctx.stroke();
 
         // The mainline through a station or to a platform.
