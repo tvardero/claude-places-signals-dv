@@ -9,9 +9,9 @@ const maxGrowLength = 600;
 const maxYardSwitchTravel = 200;
 const maxYardSwitchDepth = 3;
 const maxStationJoinLength = 600;
-const shuntingLimit = 300;
-const balloonSearch = 600;
-const maxLimitRounds = 20;
+// const shuntingLimit = 300;
+// const balloonSearch = 600;
+// const maxLimitRounds = 20;
 const minBlockLength = 600;
 /** A curve tighter than this is driven slower. */
 const tightRadius = 170;
@@ -173,25 +173,30 @@ export class StationMap {
         const extra = this.grow(all(this.count, t => this.isExtraYard(t) && !taken.has(t)), taken, true);
         union(taken, extra);
 
-        // Plain roads between the shunting limits of one station (balloon tracks) become station tracks, which moves the limits.
-        const roads = new Map();
-        let stations = new Map();
-        let spurs = new Set();
-        for(let round=0; round<maxLimitRounds; round++){
-            stations = this.stationTracks(yards, taken, abandoned, yardEdges, roads);
-            const claimed = new Set([...taken, ...stations.keys()]);
-            spurs = this.spurs(all(this.count, t => this.isDeadEnd(t) && !claimed.has(t)), claimed);
+        // Shunting limits and balloon tracks are disabled, to see what changes without them.
+        const stations = this.stationTracks(yards, taken, abandoned, yardEdges, new Map());
+        const claimed = new Set([...taken, ...stations.keys()]);
+        const spurs = this.spurs(all(this.count, t => this.isDeadEnd(t) && !claimed.has(t)), claimed);
 
-            const everyStationTrack = new Set([...[...taken].filter(t => !abandoned.has(t)), ...stations.keys()]);
-            const names = this.stationNames(yards, stations, everyStationTrack);
-            let added = false;
-            for(const [track, name] of this.roadsBetweenLimits(everyStationTrack, names, spurs)){
-                if(stations.has(track) || roads.has(track)) continue;
-                roads.set(track, name);
-                added = true;
-            }
-            if(!added) break;
-        }
+//         // Plain roads between the shunting limits of one station (balloon tracks) become station tracks, which moves the limits.
+//         const roads = new Map();
+//         let stations = new Map();
+//         let spurs = new Set();
+//         for(let round=0; round<maxLimitRounds; round++){
+//             stations = this.stationTracks(yards, taken, abandoned, yardEdges, roads);
+//             const claimed = new Set([...taken, ...stations.keys()]);
+//             spurs = this.spurs(all(this.count, t => this.isDeadEnd(t) && !claimed.has(t)), claimed);
+
+//             const everyStationTrack = new Set([...[...taken].filter(t => !abandoned.has(t)), ...stations.keys()]);
+//             const names = this.stationNames(yards, stations, everyStationTrack);
+//             let added = false;
+//             for(const [track, name] of this.roadsBetweenLimits(everyStationTrack, names, spurs)){
+//                 if(stations.has(track) || roads.has(track)) continue;
+//                 roads.set(track, name);
+//                 added = true;
+//             }
+//             if(!added) break;
+//         }
 
         const set = (t, category, station) => {
             this.tracks[t].category = category;
@@ -596,131 +601,131 @@ export class StationMap {
         return names;
     }
 
-    /**
-     * Grows every station's shunting limit out from its outermost switches, and gives the plain roads that run from one
-     * limit of a station to another of the same station.
-     */
-    roadsBetweenLimits(stationTracks, names, spurs){
-        const walkable = t => !stationTracks.has(t) && !this.parsed[t].turntable && !spurs.has(t)
-            && !(this.parsed[t].yard && this.parsed[t].name == 'Abandoned');
+//     /**
+//      * Grows every station's shunting limit out from its outermost switches, and gives the plain roads that run from one
+//      * limit of a station to another of the same station.
+//      */
+//     roadsBetweenLimits(stationTracks, names, spurs){
+//         const walkable = t => !stationTracks.has(t) && !this.parsed[t].turntable && !spurs.has(t)
+//             && !(this.parsed[t].yard && this.parsed[t].name == 'Abandoned');
 
-        const sources = new Map();
-        for(const t of stationTracks){
-            for(const node of this.ends[t]){
-                if(!this.touching[node].some(walkable)) continue;
-                if(!sources.has(node)) sources.set(node, new Set());
-                if(names.has(t)) sources.get(node).add(names.get(t));
-            }
-        }
+//         const sources = new Map();
+//         for(const t of stationTracks){
+//             for(const node of this.ends[t]){
+//                 if(!this.touching[node].some(walkable)) continue;
+//                 if(!sources.has(node)) sources.set(node, new Set());
+//                 if(names.has(t)) sources.get(node).add(names.get(t));
+//             }
+//         }
 
-        const coverage = new Map();
-        const ends = [];
+//         const coverage = new Map();
+//         const ends = [];
 
-        for(const [source, own] of sources){
-            // Distance from the station, so the limit only grows away from it.
-            const distances = this.distances(walkable, [source], Infinity);
-            const others = [...sources].filter(([node, set]) => node != source && ![...set].some(s => own.has(s))).map(([node]) => node);
-            const otherDistances = this.distances(walkable, others, shuntingLimit*2);
-            const get = (map, node) => map.get(node) ?? Infinity;
+//         for(const [source, own] of sources){
+//             // Distance from the station, so the limit only grows away from it.
+//             const distances = this.distances(walkable, [source], Infinity);
+//             const others = [...sources].filter(([node, set]) => node != source && ![...set].some(s => own.has(s))).map(([node]) => node);
+//             const otherDistances = this.distances(walkable, others, shuntingLimit*2);
+//             const get = (map, node) => map.get(node) ?? Infinity;
 
-            const best = new Map();
-            const queue = [[source, shuntingLimit, -1]];
-            for(let i=0; i<queue.length; i++){
-                const [node, left, from] = queue[i];
-                if(best.has(node) && best.get(node) >= left) continue;
-                best.set(node, left);
+//             const best = new Map();
+//             const queue = [[source, shuntingLimit, -1]];
+//             for(let i=0; i<queue.length; i++){
+//                 const [node, left, from] = queue[i];
+//                 if(best.has(node) && best.get(node) >= left) continue;
+//                 best.set(node, left);
 
-                const throughSwitch = from >= 0 && this.isJunction(from) && this.touching[node].some(o => o != from && this.isJunction(o));
-                for(const track of this.touching[node]){
-                    if(!walkable(track) || (throughSwitch && this.isJunction(track))) continue;
-                    const to = this.other(track, node);
-                    if(get(distances, to) <= get(distances, node)) continue;
+//                 const throughSwitch = from >= 0 && this.isJunction(from) && this.touching[node].some(o => o != from && this.isJunction(o));
+//                 for(const track of this.touching[node]){
+//                     if(!walkable(track) || (throughSwitch && this.isJunction(track))) continue;
+//                     const to = this.other(track, node);
+//                     if(get(distances, to) <= get(distances, node)) continue;
 
-                    const length = this.length[track];
-                    let leftHere = left;
-                    const walked = shuntingLimit - left;
-                    const here = get(otherDistances, node), there = get(otherDistances, to);
-                    if(here < Infinity || there < Infinity){
-                        if(walked >= here) continue;
-                        const middle = (there + length - walked)/2;
-                        if(middle < Math.min(left, length)) leftHere = Math.max(middle, 0);
-                        if(leftHere <= 0) continue;
-                    }
+//                     const length = this.length[track];
+//                     let leftHere = left;
+//                     const walked = shuntingLimit - left;
+//                     const here = get(otherDistances, node), there = get(otherDistances, to);
+//                     if(here < Infinity || there < Infinity){
+//                         if(walked >= here) continue;
+//                         const middle = (there + length - walked)/2;
+//                         if(middle < Math.min(left, length)) leftHere = Math.max(middle, 0);
+//                         if(leftHere <= 0) continue;
+//                     }
 
-                    const forward = this.ends[track][0] == node;
-                    const covered = Math.min(leftHere, length);
-                    if(!coverage.has(track)) coverage.set(track, new Map());
-                    const byStation = coverage.get(track);
-                    for(const station of own){
-                        if(!byStation.has(station)) byStation.set(station, []);
-                        byStation.get(station).push(forward ? {from: 0, to: covered, source} : {from: length-covered, to: length, source});
-                    }
+//                     const forward = this.ends[track][0] == node;
+//                     const covered = Math.min(leftHere, length);
+//                     if(!coverage.has(track)) coverage.set(track, new Map());
+//                     const byStation = coverage.get(track);
+//                     for(const station of own){
+//                         if(!byStation.has(station)) byStation.set(station, []);
+//                         byStation.get(station).push(forward ? {from: 0, to: covered, source} : {from: length-covered, to: length, source});
+//                     }
 
-                    if(leftHere <= length) ends.push({track, nextNode: to, rest: length-leftHere, source, stations: own, forward});
-                    else queue.push([to, leftHere-length, track]);
-                }
-            }
-        }
+//                     if(leftHere <= length) ends.push({track, nextNode: to, rest: length-leftHere, source, stations: own, forward});
+//                     else queue.push([to, leftHere-length, track]);
+//                 }
+//             }
+//         }
 
-        const roads = new Map();
-        for(const end of ends){
-            const walked = [];
-            let travelled = 0;
-            let track = end.track, entered = -1, node = end.nextNode;
+//         const roads = new Map();
+//         for(const end of ends){
+//             const walked = [];
+//             let travelled = 0;
+//             let track = end.track, entered = -1, node = end.nextNode;
 
-            for(;;){
-                const left = balloonSearch - travelled;
-                const length = this.length[track];
-                const [from, to] = !walked.length
-                    ? end.forward
-                        ? [length-end.rest, Math.min(length, length-end.rest+left)]
-                        : [Math.max(0, end.rest-left), end.rest]
-                    : this.ends[track][0] == entered
-                        ? [0, Math.min(length, left)]
-                        : [Math.max(0, length-left), length];
-                walked.push(track);
+//             for(;;){
+//                 const left = balloonSearch - travelled;
+//                 const length = this.length[track];
+//                 const [from, to] = !walked.length
+//                     ? end.forward
+//                         ? [length-end.rest, Math.min(length, length-end.rest+left)]
+//                         : [Math.max(0, end.rest-left), end.rest]
+//                     : this.ends[track][0] == entered
+//                         ? [0, Math.min(length, left)]
+//                         : [Math.max(0, length-left), length];
+//                 walked.push(track);
 
-                const byStation = coverage.get(track);
-                const hit = byStation && [...end.stations].find(s => byStation.get(s)?.some(
-                    c => c.source != end.source && c.from <= to + 0.01 && from <= c.to + 0.01));
-                if(hit != null){
-                    for(const t of walked) roads.set(t, hit);
-                    break;
-                }
+//                 const byStation = coverage.get(track);
+//                 const hit = byStation && [...end.stations].find(s => byStation.get(s)?.some(
+//                     c => c.source != end.source && c.from <= to + 0.01 && from <= c.to + 0.01));
+//                 if(hit != null){
+//                     for(const t of walked) roads.set(t, hit);
+//                     break;
+//                 }
 
-                travelled += to - from;
-                if(travelled >= balloonSearch) break;
+//                 travelled += to - from;
+//                 if(travelled >= balloonSearch) break;
 
-                const next = this.touching[node].filter(o => o != track && walkable(o));
-                if(next.length != 1 || this.isJunction(next[0]) || this.touching[node].some(t => this.isJunction(t))) break;
-                entered = node;
-                track = next[0];
-                node = this.other(track, node);
-            }
-        }
+//                 const next = this.touching[node].filter(o => o != track && walkable(o));
+//                 if(next.length != 1 || this.isJunction(next[0]) || this.touching[node].some(t => this.isJunction(t))) break;
+//                 entered = node;
+//                 track = next[0];
+//                 node = this.other(track, node);
+//             }
+//         }
 
-        return roads;
-    }
+//         return roads;
+//     }
 
-    distances(walkable, from, cut){
-        const distances = new Map(from.map(n => [n, 0]));
-        const open = new Heap();
-        for(const n of from) open.push([0, n]);
-        while(open.size){
-            const [total, node] = open.pop();
-            if(total >= cut || total > distances.get(node)) continue;
+//     distances(walkable, from, cut){
+//         const distances = new Map(from.map(n => [n, 0]));
+//         const open = new Heap();
+//         for(const n of from) open.push([0, n]);
+//         while(open.size){
+//             const [total, node] = open.pop();
+//             if(total >= cut || total > distances.get(node)) continue;
 
-            for(const t of this.touching[node]){
-                if(!walkable(t)) continue;
-                const to = this.other(t, node);
-                const next = total + this.length[t];
-                if(distances.has(to) && distances.get(to) <= next) continue;
-                distances.set(to, next);
-                open.push([next, to]);
-            }
-        }
-        return distances;
-    }
+//             for(const t of this.touching[node]){
+//                 if(!walkable(t)) continue;
+//                 const to = this.other(t, node);
+//                 const next = total + this.length[t];
+//                 if(distances.has(to) && distances.get(to) <= next) continue;
+//                 distances.set(to, next);
+//                 open.push([next, to]);
+//             }
+//         }
+//         return distances;
+//     }
 
     /** Posts: switches on the open line, grown over the roads that cannot fit a full block and the switches between them. */
     findPosts(){
