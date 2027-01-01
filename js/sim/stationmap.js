@@ -89,7 +89,8 @@ export class StationMap {
     /**
      * The mainline is the tracks sorted as mainline, the posts, and the passenger and passthrough tracks. A track of these
      * in a station, with no way over the mainline to a station entry from either side, then gets from each side the shortest
-     * way to every station exit. Then a "--" track with an end that no station exit can be reached from leaves the mainline.
+     * way to every station exit. Then a "--" track with an end that no station exit can be reached from leaves the mainline,
+     * with what it added to it.
      * Last comes every way through a station from one of its entries to another, or back to the
      * same one.
      */
@@ -98,8 +99,7 @@ export class StationMap {
             info.mainline = StationMap.openLine(info) || this.parsed[t].usage == 'LP' || this.platforms.has(t) || this.isPassthrough(t);
         });
         this.findPassing();
-        for(const t of this.tracksToExits()) this.tracks[t].mainline = true;
-        for(const t of this.deadEnded()) this.tracks[t].mainline = false;
+        this.addWaysToExits();
         for(const t of this.tracksBetweenEntries()) this.tracks[t].mainline = true;
     }
 
@@ -155,22 +155,24 @@ export class StationMap {
         return [...ways.values()];
     }
 
-    /** The shortest ways out of the mainline tracks of a station that no mainline joins to an entry yet. */
-    tracksToExits(){
+    /** The shortest ways out of the mainline tracks of a station that no mainline joins to an entry yet, by such track. */
+    waysToExits(){
         const marked = t => StationMap.inStation(this.tracks[t]) && this.tracks[t].mainline;
         // These ways may run over any station track, named yard tracks too.
         const allowed = t => StationMap.inStation(this.tracks[t]);
 
-        const found = new Set();
+        const ways = new Map();
         for(let t=0; t<this.count; t++){
             if(!marked(t)) continue;
             // The way leaving by an end starts towards that end.
             if(this.ends[t].some(node => this.shortestExits(t, node, marked).length)) continue;
+            const added = new Set();
             for(const node of this.ends[t]){
-                for(const way of this.shortestExits(t, node, allowed)) union(found, way);
+                for(const way of this.shortestExits(t, node, allowed)) union(added, way);
             }
+            ways.set(t, added);
         }
-        return found;
+        return ways;
     }
 
     /** The mainline "--" tracks of a station with an end that no way leads from to a station exit. */
@@ -178,6 +180,23 @@ export class StationMap {
         const inStation = t => StationMap.inStation(this.tracks[t]);
         return all(this.count, t => inStation(t) && this.tracks[t].mainline && this.layout.tracks[t].name.includes('[--]')
             && this.ends[t].some(node => !this.shortestExits(t, node, inStation).length));
+    }
+
+    /** Adds the ways to exits, except for the "--" tracks that are dead ended: those go, with the ways they asked for. */
+    addWaysToExits(){
+        const before = this.tracks.map(info => info.mainline);
+        const ways = this.waysToExits();
+        for(const added of ways.values()){
+            for(const t of added) this.tracks[t].mainline = true;
+        }
+
+        const dead = new Set(this.deadEnded());
+        this.tracks.forEach((info, t) => info.mainline = before[t]);
+        for(const [from, added] of ways){
+            if(dead.has(from)) continue;
+            for(const t of added) this.tracks[t].mainline = true;
+        }
+        for(const t of dead) this.tracks[t].mainline = false;
     }
 
     /**
