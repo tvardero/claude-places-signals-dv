@@ -31,6 +31,8 @@ const skippedZoom = 0.25;
 /** Screen pixels around the cursor that still count as pointing at something. */
 const hoverPixels = 10;
 
+/** Of the mainline highlight when it is shown on its own. */
+const mainlineColor = '#00e676';
 const layers = {signals: true, distants: true, skipped: false, map: true, mainline: true};
 
 let dump = null;
@@ -236,22 +238,24 @@ function setDump(value){
 
 /** Station and post map, drawn over the tracks. */
 export function drawTracks(ctx, trackWidth){
-    if(!dump || !layers.map) return;
+    if(!dump || (!layers.map && !layers.mainline)) return;
 
     const view = MapData.view;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for(const track of dump.tracks){
+        // Without the station and post map, only the mainline is marked, the open line too.
+        if(!layers.map && !track.mainline) continue;
         ctx.beginPath();
         for(const [x, z] of track.points) ctx.lineTo(view.convertX(x), view.convertY(z));
         ctx.globalAlpha = 0.75;
         ctx.lineWidth = Math.max(trackWidth*1.6, 4*view.pixelRatio);
-        ctx.strokeStyle = categories[track.category]?.color ?? '#fff';
+        ctx.strokeStyle = layers.map ? categories[track.category]?.color ?? '#fff' : mainlineColor;
         ctx.stroke();
 
         // The mainline through a station or to a platform.
-        if(layers.mainline && track.mainline && track.category != 'Mainline' && track.category != 'Post'){
+        if(layers.map && layers.mainline && track.mainline && track.category != 'Mainline' && track.category != 'Post'){
             ctx.globalAlpha = 1;
             ctx.lineWidth = Math.max(trackWidth*0.4, view.pixelRatio);
             ctx.strokeStyle = '#fff';
