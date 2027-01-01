@@ -43,6 +43,7 @@ export async function LoadMap(shopData, trackData, poiData){
     await loadShopData(shopData);
     await loadTrackData(trackData);
     await loadPoiData(poiData);
+    SignalDump.setTrackData(trackData);
 
     MapData.sortMarkers();
     MapData.matrix.initialize();

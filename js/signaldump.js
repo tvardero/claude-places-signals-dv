@@ -1,13 +1,16 @@
 'use strict';
 
 /*
- * Draws a SignalDump.json of the US Signals mod over the map: the signals, the places that got none,
- * and which station, yard or post every track belongs to.
+ * Draws the signals of the US Signals mod over the map: the signals, the places that got none, and which station, yard
+ * or post every track belongs to. They come from a SignalDump.json or from the simulation in js/sim/.
  */
 
 import * as MapData from './mapdata.js';
+import {simulate} from './sim/simulate.js';
 
 const storageKey = 'signalDump';
+const modeKey = 'signalDumpMode';
+const passengerJobsKey = 'simulationPassengerJobs';
 
 const categories = {
     Mainline: {label: 'Mainline', color: '#d0d0d0'},
@@ -27,9 +30,16 @@ const skippedZoom = 0.25;
 /** Screen pixels around the cursor that still count as pointing at something. */
 const hoverPixels = 10;
 
-const layers = {signals: true, skipped: false, map: true};
+const layers = {signals: true, distants: true, skipped: false, map: true};
 
 let dump = null;
+let mode = localStorage.getItem(modeKey) ?? 'dump';
+let passengerJobs = localStorage.getItem(passengerJobsKey) != 'false';
+/** The track data file of the layout that is shown. */
+let trackFile = null;
+let started = false;
+/** Counts the requests to show something, so that only the last one is shown. */
+let request = 0;
 
 export function initialize(){
     const file = document.getElementById('dumpFile');
@@ -41,6 +51,19 @@ export function initialize(){
         setDump(null);
         localStorage.removeItem(storageKey);
     });
+
+    for(const radio of document.querySelectorAll('input[name="dumpMode"]')){
+        radio.checked = radio.value == mode;
+        radio.addEventListener('change', () => setMode(radio.value));
+    }
+    const checkbox = document.getElementById('simulationPassengerJobs');
+    checkbox.checked = passengerJobs;
+    checkbox.addEventListener('change', () => {
+        passengerJobs = checkbox.checked;
+        localStorage.setItem(passengerJobsKey, passengerJobs);
+        show();
+    });
+    document.getElementById('simulationRun').addEventListener('click', show);
 
     const container = document.getElementById('mapContainer');
     container.addEventListener('dragover', event => event.preventDefault());
@@ -63,16 +86,65 @@ export function initialize(){
         key.insertAdjacentHTML('beforeend', `<div><span class="dumpSwatch" style="background:${color}"></span> ${label}</div>`);
     }
 
+    started = true;
+    setMode(mode);
+}
+
+/** Called when the map loads a track layout. */
+export function setTrackData(file){
+    trackFile = file;
+    if(started && mode == 'simulation') show();
+}
+
+function setMode(value){
+    mode = value;
+    localStorage.setItem(modeKey, mode);
+    document.getElementById('dumpControls').style.display = mode == 'dump' ? '' : 'none';
+    document.getElementById('simulationControls').style.display = mode == 'simulation' ? '' : 'none';
+    show();
+}
+
+/** Shows what the mode asks for. */
+async function show(){
+    const current = ++request;
+    if(mode == 'dump'){
+        try{
+            const stored = localStorage.getItem(storageKey);
+            setDump(stored ? parse(stored) : null);
+        }catch(error){
+            console.log('Could not restore the signal dump', error);
+            setDump(null);
+        }
+        return;
+    }
+
+    if(!trackFile) return;
+    setDump(null);
+    setStatus('Placing signals...');
     try{
-        const stored = localStorage.getItem(storageKey);
-        setDump(stored ? parse(stored) : null);
+        const trackData = await (await fetch(trackFile, {cache: 'no-cache'})).json();
+        // Let the status be painted before the page is busy.
+        await new Promise(resolve => setTimeout(resolve, 30));
+        if(current != request) return;
+        const result = simulate(trackData, passengerJobs);
+        setDump(prepare(result));
+        const {masts, dwarfs, distants, noRoom} = result.counts;
+        setStatus(`${masts} masts, ${dwarfs} dwarfs, ${distants} distants, no room for ${noRoom}.`);
     }catch(error){
-        console.log('Could not restore the signal dump', error);
-        setDump(null);
+        console.error(error);
+        setStatus(`The simulation failed: ${error.message}`);
     }
 }
 
+function setStatus(text){
+    document.getElementById('dumpStatus').textContent = text;
+}
+
 async function openFile(file){
+    if(mode != 'dump'){
+        document.querySelector('input[name="dumpMode"][value="dump"]').checked = true;
+        setMode('dump');
+    }
     try{
         const text = await file.text();
         setDump(parse(text));
@@ -83,7 +155,7 @@ async function openFile(file){
             console.log('The signal dump is too large to keep for the next visit', error);
         }
     }catch(error){
-        document.getElementById('dumpStatus').textContent = `Could not read ${file.name}: ${error.message}`;
+        setStatus(`Could not read ${file.name}: ${error.message}`);
     }
 }
 
@@ -91,7 +163,10 @@ async function openFile(file){
 function parse(text){
     const data = JSON.parse(text);
     if(!Array.isArray(data.signals)) throw new Error('not a signal dump');
+    return prepare(data);
+}
 
+function prepare(data){
     const tracks = (data.tracks ?? []).filter(track => track.points?.length > 1);
     const stations = {};
     const posts = {};
@@ -127,7 +202,7 @@ function setDump(value){
         status = `${dump.signals.length} signals, ${dump.skipped.length} places without one, ${dump.tracks.length} tracks.`;
         if(!dump.tracks.length) status += ' This dump has no station and post map: make a new one with a newer build of the mod.';
     }
-    document.getElementById('dumpStatus').textContent = status;
+    setStatus(status);
     MapData.view.dirty = true;
 }
 
@@ -199,8 +274,8 @@ export function drawMarkers(ctx){
         }
     }
 
-    if(layers.signals){
-        for(const signal of dump.signals){
+    {
+        for(const signal of shownSignals()){
             const x = view.convertX(signal.x);
             const y = view.convertY(signal.z);
             if(onScreen(x, y)) drawSignal(ctx, signal, x, y);
@@ -210,13 +285,17 @@ export function drawMarkers(ctx){
     ctx.restore();
 }
 
+function shownSignals(){
+    return dump.signals.filter(signal => layers[signal.kind == 'distant' ? 'distants' : 'signals']);
+}
+
 /**
  * A diagram symbol: the foot at the signal's place, the heads towards the trains it is for. Masts stand on a
  * stem, dwarfs do not.
  */
 function drawSignal(ctx, signal, x, y){
     const view = MapData.view;
-    const color = signal.kind == 'dwarf' ? '#40e0ff' : '#ffb020';
+    const color = {dwarf: '#40e0ff', distant: '#ff70c0'}[signal.kind] ?? '#ffb020';
 
     ctx.save();
     ctx.translate(x, y);
@@ -284,7 +363,8 @@ export function tooltip(cursorX, cursorY){
         return best;
     };
 
-    const signal = layers.signals ? nearest(dump.signals) : null;
+    const signal = nearest(shownSignals());
+    if(signal?.kind == 'distant') return `<h2>${escape(signal.name)}</h2>Distant, ${escape(signal.rule)}${movedText(signal)}`;
     if(signal) return [
         `<h2>${escape(signal.name)}</h2>${signal.kind == 'dwarf' ? 'Dwarf' : 'Mast'}, ${signal.heads} head${signal.heads == 1 ? '' : 's'}${signal.restricting ? ', restricting' : ''}`,
         `Track: ${escape(signal.track)}`,
@@ -292,8 +372,8 @@ export function tooltip(cursorX, cursorY){
         `Junction: ${escape(signal.junction)}, port ${signal.port}`,
         `Rule: ${escape(signal.rule)}`,
         `Kind because: ${escape(signal.kindReason)}${signal.lastResort ? ' (last resort)' : ''}`,
-        `DV Signals name: ${escape(signal.gameName ?? '?')}`,
-    ].join('\n');
+        signal.gameName === undefined ? null : `DV Signals name: ${escape(signal.gameName ?? '?')}`,
+    ].filter(line => line).join('\n') + movedText(signal);
 
     const skipped = layers.skipped && view.scale >= skippedZoom ? nearest(dump.skipped) : null;
     if(skipped) return `<h2>No signal</h2>${escape(skipped.reason)}\nTrack: ${escape(skipped.track)}\nJunction: ${escape(skipped.junction)}, port ${skipped.port}`;
@@ -307,6 +387,10 @@ export function tooltip(cursorX, cursorY){
         track.post >= 0 ? `Post: P${track.post+1}` : null,
         `Mainline: ${track.mainline ? 'yes' : 'no'}`,
     ].filter(line => line).join('\n');
+}
+
+function movedText(signal){
+    return signal.moved ? `\nMoved ${signal.moved} m by DV Signals, as it is near a rail crossing` : '';
 }
 
 function nearestTrack(x, z, radius){
