@@ -78,8 +78,11 @@ export function simulate(trackData, passengerJobs, pois){
     const platforms = findPlatforms(layout, passengerJobs ? passengerJobsPlatforms : '');
     const map = StationMap.build(layout, variables, platforms, servicePoints(pois));
 
+    const {signals, problems} = placeSignals(map);
+
     return {
-        signals: placeSignals(map),
+        signals,
+        problems,
         skipped: [],
         tracks: layout.tracks.map((track, i) => ({
             name: track.name,

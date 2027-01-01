@@ -28,6 +28,7 @@ const categories = {
 const iconZoom = 0.45;
 /** Below this zoom the places without a signal are not drawn. */
 const skippedZoom = 0.25;
+const problemRadius = 12;
 /** Screen pixels around the cursor that still count as pointing at something. */
 const hoverPixels = 10;
 
@@ -51,7 +52,7 @@ const variableLabels = {
     dwarfBackoffMin: 'Dwarf backoff minimum, m',
     dwarfBackoffMax: 'Dwarf backoff maximum, m',
 };
-const layers = {signals: true, distants: true, skipped: false, map: true, mainline: true};
+const layers = {signals: true, distants: true, problems: true, skipped: false, map: true, mainline: true};
 
 let dump = null;
 let mode = localStorage.getItem(modeKey) ?? 'dump';
@@ -227,7 +228,7 @@ function prepare(data){
         if(track.post >= 0) accumulate(posts, `P${track.post+1}`, track);
     }
 
-    return {signals: data.signals, skipped: data.skipped ?? [], tracks, labels: [...centers(stations), ...centers(posts)]};
+    return {signals: data.signals, skipped: data.skipped ?? [], problems: data.problems ?? [], tracks, labels: [...centers(stations), ...centers(posts)]};
 }
 
 function accumulate(groups, name, track){
@@ -332,6 +333,19 @@ export function drawMarkers(ctx){
         }
     }
 
+    if(layers.problems){
+        ctx.strokeStyle = '#ff2020';
+        ctx.lineWidth = 3*view.pixelRatio;
+        for(const problem of dump.problems){
+            const x = view.convertX(problem.x);
+            const y = view.convertY(problem.z);
+            if(!onScreen(x, y)) continue;
+            ctx.beginPath();
+            ctx.arc(x, y, problemRadius*view.pixelRatio, 0, Math.PI*2);
+            ctx.stroke();
+        }
+    }
+
     ctx.restore();
 }
 
@@ -413,6 +427,9 @@ export function tooltip(cursorX, cursorY){
         return best;
     };
 
+    const problem = layers.problems ? problemsAt(x, z, Math.max(radius, problemRadius*view.pixelRatio/view.scale)) : [];
+    if(problem.length) return `<h2>Rule conflict</h2>${problem.map(p => escape(p.text)).join('\n')}`;
+
     const signal = nearest(shownSignals());
     if(signal?.kind == 'distant') return `<h2>${escape(signal.name)}</h2>Distant, ${escape(signal.rule)}${movedText(signal)}`;
     if(signal) return [
@@ -438,6 +455,10 @@ export function tooltip(cursorX, cursorY){
         track.post >= 0 ? `Post: P${track.post+1}` : null,
         `Mainline: ${track.mainline ? 'yes' : 'no'}`,
     ].filter(line => line).join('\n');
+}
+
+function problemsAt(x, z, radius){
+    return dump.problems.filter(problem => Math.hypot(problem.x-x, problem.z-z) <= radius);
 }
 
 function movedText(signal){

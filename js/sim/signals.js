@@ -6,6 +6,7 @@
  * - One stands before every post entry.
  * - Inside posts, a road at least a train long has one at both of its ends.
  * - One stands at every station entry.
+ * Places where these rules cannot be met, or work against each other, are returned as problems.
  */
 
 import {StationMap} from './stationmap.js';
@@ -21,6 +22,9 @@ export function placeSignals(map){
     const side = v.trainWidth/2 + v.mastOffset + mastWidth/2;
     const unsignalled = t => map.tracks[t].category == 'Spur' || map.tracks[t].category == 'Abandoned';
     const signals = new Map();
+    /** How far before its node the signal of each track and node stands. */
+    const back = new Map();
+    const problems = [];
 
     const cells = new Map();
     const cell = (x, z) => `${Math.floor(x/8)},${Math.floor(z/8)}`;
@@ -80,10 +84,16 @@ export function placeSignals(map){
      * is followed.
      */
     const stand = (first, node, rule) => {
-        if(unsignalled(first)) return;
+        if(unsignalled(first)){
+            if(map.tracks[first].category == 'Spur' && rule == 'before a post entry'){
+                const at = pointBefore(first, node, 0);
+                problems.push({x: at.x, z: at.z, text: 'Post entry from a spur: "before every post entry" against "spurs are not signalled"'});
+            }
+            return;
+        }
         const own = ahead(first, node);
 
-        const back = (t, to, travelled, path) => {
+        const goBack = (t, to, travelled, path) => {
             const onPath = new Set([...path, t]);
             const passed = new Set([...own, ...onPath]);
             const from = map.other(t, to);
@@ -95,22 +105,26 @@ export function placeSignals(map){
                 // A way back leading on from this track is not a neighbour of it.
                 const behind = new Set([...passed, ...ahead(t, from)]);
                 const clear = !near(at, at.y, v.trainWidth, behind) && !near(mast, at.y, side - 0.2, onPath);
-                if(clear || d + step > v.mastBackoffMax) return add(t, to, mast, at, rule, clear);
+                if(clear || d + step > v.mastBackoffMax) return add(t, to, mast, at, rule, clear, d-travelled);
             }
 
             const end = travelled + map.length[t];
             if(!previous.length){
                 const at = pointBefore(t, to, map.length[t]);
-                return add(t, to, {x: at.x + at.dz*side, z: at.z - at.dx*side}, at, rule, false);
+                return add(t, to, {x: at.x + at.dz*side, z: at.z - at.dx*side}, at, rule, false, map.length[t]);
             }
-            for(const o of previous) back(o, from, end, onPath);
+            for(const o of previous) goBack(o, from, end, onPath);
         };
-        back(first, node, 0, new Set());
+        goBack(first, node, 0, new Set());
     };
 
-    const add = (track, node, mast, at, rule, clear) => {
+    const add = (track, node, mast, at, rule, clear, before) => {
         const key = track+','+node;
         if(signals.has(key)) return;
+        back.set(key, before);
+        if(!clear){
+            problems.push({x: mast.x, z: mast.z, text: `S${signals.size+1}: not clear of other tracks within the ${v.mastBackoffMax} m maximum backoff`});
+        }
         signals.set(key, {
             name: `S${signals.size+1}`, kind: 'mast', heads: 1, x: +mast.x.toFixed(2), z: +mast.z.toFixed(2),
             heading: +(Math.atan2(at.dx, at.dz)*180/Math.PI).toFixed(1), track: layout.tracks[track].name, rule,
@@ -151,10 +165,42 @@ export function placeSignals(map){
             ends.push([t, node]);
         }
         if(map.sum(road) < v.trainLength) continue;
-        for(const [t, node] of ends){
-            if(map.touching[node].some(o => map.canPass(node, t, o))) stand(t, node, 'end of a post road that holds a train');
+        const signalled = ends.filter(([t, node]) => map.touching[node].some(o => map.canPass(node, t, o)));
+        for(const [t, node] of signalled) stand(t, node, 'end of a post road that holds a train');
+
+        const room = signalled.reduce((left, [t, node]) => left - (back.get(t+','+node) ?? 0), map.sum(road));
+        if(room < v.trainLength){
+            const middle = layout.tracks[first].points[Math.floor(layout.tracks[first].points.length/2)];
+            problems.push({x: middle.x, z: middle.z,
+                text: `Post road ${Math.round(map.sum(road))} m long has ${Math.round(room)} m between its signals, less than a train`});
         }
     }
 
-    return [...signals.values()];
+    // Two signals for the same direction closer than a train: a train held at the second still stands past the first.
+    for(const [key, signal] of signals){
+        const [track, node] = key.split(',').map(Number);
+        let shortest = null;
+        const follow = (t, at, travelled, seen) => {
+            for(const next of map.touching[at]){
+                if(seen.has(next) || !map.canPass(at, t, next)) continue;
+                const to = map.other(next, at);
+                const other = back.get(next+','+to);
+                if(other !== undefined){
+                    const apart = travelled + map.length[next] - other;
+                    if(apart < v.trainLength && (!shortest || apart < shortest.apart)){
+                        shortest = {apart, name: signals.get(next+','+to).name};
+                    }
+                }else if(travelled + map.length[next] < v.trainLength + v.mastBackoffMax){
+                    follow(next, to, travelled + map.length[next], new Set([...seen, next]));
+                }
+            }
+        };
+        follow(track, node, back.get(key), new Set([track]));
+        if(shortest){
+            problems.push({x: signal.x, z: signal.z,
+                text: `${signal.name}: next signal ${shortest.name} is only ${Math.round(shortest.apart)} m ahead, less than a train`});
+        }
+    }
+
+    return {signals: [...signals.values()], problems};
 }
