@@ -15,8 +15,8 @@
  *   onto the mainline and rail crossings are signalled.
  * - On the mainline a signal with less than a train length of track before it is dropped, unless that track is a named
  *   yard or passthrough track. Off the mainline one with less than a locomotive length moves back until it has that much.
- * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and trains run at medium
- *   speed or less up to the next signal.
+ * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and either the track behind
+ *   it leads to a dead end or trains run at medium speed or less up to the next signal.
  * Places where these rules cannot be met, or work against each other, are returned as problems.
  */
 
@@ -437,9 +437,22 @@ export function placeSignals(map){
         return found;
     };
 
-    // A mainline mast without room, where trains run no faster than medium speed up to the next signal, is a dwarf.
+    /** Whether every way back from a signal ends without getting to the open line. */
+    const deadEndBehind = s => {
+        const seen = new Set();
+        const reachesLine = (t, node) => {
+            if(StationMap.openLine(map.tracks[t])) return true;
+            seen.add(t+','+node);
+            const back = map.other(t, node);
+            return map.touching[back].some(o => map.canPass(back, t, o) && !seen.has(o+','+back) && reachesLine(o, back));
+        };
+        return !reachesLine(s.t, s.to);
+    };
+
+    // A mainline mast without room is a dwarf where the track behind it leads to a dead end, or where trains run no
+    // faster than medium speed up to the next signal.
     const slow = [...standing.values()].flat().filter(s => s.inside && s.onMain && s.crowded
-        && nextSignals(s, moveReach).every(n => n.speed <= mediumSpeed));
+        && (deadEndBehind(s) || nextSignals(s, moveReach).every(n => n.speed <= mediumSpeed)));
     for(const s of slow){
         const list = standing.get(s.t+','+s.to);
         list.splice(list.indexOf(s), 1);

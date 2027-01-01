@@ -29,8 +29,6 @@ export const variables = {
     mastBackoffMax: 30,
     dwarfBackoffMin: 0.5,
     dwarfBackoffMax: 5,
-    /** Whether storage (S) and passenger car storage (SP) tracks get exit signals. */
-    departFromStorage: false,
 };
 
 /** Width of a mast's bounding box: the 24 inch background plate of the mod's colour light head. */
