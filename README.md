@@ -17,7 +17,8 @@ tab or drop it on the map. Pick the track layout in the settings that matches th
 "Simulated placement" in the same tab runs a JavaScript copy of the mod's station map (`js/sim/`, taken from mod commit 066c2a5
 and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. Signals
 (`js/sim/signals.js`) are placed only outside stations so far: before every post entry, at both ends of post roads that hold
-a train, and at every station entry; spurs have none. Red circles mark where these rules cannot be met or work against
+a train, and at every station entry; spurs have none. A signal is then dropped if the track before it is shorter than a
+minimal block (entry signals) or a train (inside posts). Red circles mark where these rules cannot be met or work against
 each other. The mod's older placement is archived on
 `archive/us-signal-placement`, and its mainline detection is archived on `archive/us-mainline`; for now the mainline is the open line, the posts and the passenger and
 passthrough tracks, and every way between station entries. The numbers are set in the

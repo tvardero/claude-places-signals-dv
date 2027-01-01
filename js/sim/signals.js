@@ -6,6 +6,8 @@
  * - One stands before every post entry.
  * - Inside posts, a road at least a train long has one at both of its ends.
  * - One stands at every station entry.
+ * - Then entry signals with less than a minimal block of track before them are dropped, and those inside posts with
+ *   less than a train length of it.
  * Places where these rules cannot be met, or work against each other, are returned as problems.
  */
 
@@ -139,12 +141,26 @@ export function placeSignals(map){
         const key = track+','+node;
         if(signals.has(key)) return;
         back.set(key, before);
-        if(why) problems.push({x: mast.x, z: mast.z, text: `S${signals.size+1}: ${why}`});
         signals.set(key, {
-            name: `S${signals.size+1}`, kind: 'mast', heads: 1, x: +mast.x.toFixed(2), z: +mast.z.toFixed(2),
+            kind: 'mast', heads: 1, x: +mast.x.toFixed(2), z: +mast.z.toFixed(2),
             heading: +(Math.atan2(at.dx, at.dz)*180/Math.PI).toFixed(1), track: layout.tracks[track].name, rule,
             note: why,
         });
+    };
+
+    /** How long the track behind a signal is, up to the previous switch or the end of the line. */
+    const trackBefore = (track, node, distance) => {
+        let total = Math.max(map.length[track] - distance, 0);
+        const seen = new Set([track]);
+        let t = track, at = map.other(track, node);
+        for(;;){
+            const next = map.touching[at].filter(o => o != t);
+            if(next.length != 1 || seen.has(next[0])) return total;
+            t = next[0];
+            seen.add(t);
+            total += map.length[t];
+            at = map.other(t, at);
+        }
     };
 
     const post = t => map.tracks[t].post;
@@ -161,6 +177,7 @@ export function placeSignals(map){
     }
 
     // Roads: post tracks joined end to end, between switches.
+    const roads = [];
     const done = new Set();
     for(let first=0; first<map.count; first++){
         if(post(first) < 0 || done.has(first)) continue;
@@ -182,12 +199,38 @@ export function placeSignals(map){
         if(map.sum(road) < v.trainLength) continue;
         const signalled = ends.filter(([t, node]) => map.touching[node].some(o => map.canPass(node, t, o)));
         for(const [t, node] of signalled) stand(t, node, 'end of a post road that holds a train');
+        roads.push({road, signalled});
+    }
 
-        const room = signalled.reduce((left, [t, node]) => left - (depth.get(t+','+node) ?? 0), map.sum(road));
-        if(room < v.trainLength){
-            const middle = layout.tracks[first].points[Math.floor(layout.tracks[first].points.length/2)];
+    // The checks after placing: a signal with too little track before it is dropped.
+    const dropped = new Map();
+    for(const [key, signal] of signals){
+        const [track, node] = key.split(',').map(Number);
+        const inside = signal.rule == 'end of a post road that holds a train';
+        const needed = inside ? v.trainLength : v.minBlockLength;
+        const length = trackBefore(track, node, back.get(key));
+        signal.trackBefore = Math.round(length);
+        if(length >= needed) continue;
+        dropped.set(key, {x: signal.x, z: signal.z, track: signal.track,
+            reason: `${signal.rule}: ${Math.round(length)} m of track before it, less than ${inside ? 'a train' : 'a minimal block'} (${needed} m)`});
+        signals.delete(key);
+        back.delete(key);
+    }
+
+    let number = 0;
+    for(const signal of signals.values()){
+        signal.name = `S${++number}`;
+        if(signal.note) problems.push({x: signal.x, z: signal.z, text: `${signal.name}: ${signal.note}`});
+    }
+
+    for(const {road, signalled} of roads){
+        const standing = signalled.filter(([t, node]) => !dropped.has(t+','+node));
+        const room = standing.reduce((left, [t, node]) => left - (depth.get(t+','+node) ?? 0), map.sum(road));
+        if(standing.length && room < v.trainLength){
+            const points = layout.tracks[road[0]].points;
+            const middle = points[Math.floor(points.length/2)];
             problems.push({x: middle.x, z: middle.z,
-                text: `Post road ${Math.round(map.sum(road))} m long has ${Math.round(room)} m between its signals, less than a train`});
+                text: `Post road ${Math.round(map.sum(road))} m long has ${Math.round(room)} m past its signals, less than a train`});
         }
     }
 
@@ -217,5 +260,5 @@ export function placeSignals(map){
         }
     }
 
-    return {signals: [...signals.values()], problems};
+    return {signals: [...signals.values()], skipped: [...dropped.values()], problems};
 }

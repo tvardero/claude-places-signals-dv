@@ -439,12 +439,13 @@ export function tooltip(cursorX, cursorY){
         signal.junction === undefined ? null : `Junction: ${escape(signal.junction)}, port ${signal.port}`,
         `Rule: ${escape(signal.rule)}`,
         signal.kindReason === undefined ? null : `Kind because: ${escape(signal.kindReason)}${signal.lastResort ? ' (last resort)' : ''}`,
+        signal.trackBefore === undefined ? null : `Track before it: ${signal.trackBefore} m`,
         signal.note === undefined ? null : `Note: ${escape(signal.note)}`,
         signal.gameName === undefined ? null : `DV Signals name: ${escape(signal.gameName ?? '?')}`,
     ].filter(line => line).join('\n') + movedText(signal);
 
     const skipped = layers.skipped && view.scale >= skippedZoom ? nearest(dump.skipped) : null;
-    if(skipped) return `<h2>No signal</h2>${escape(skipped.reason)}\nTrack: ${escape(skipped.track)}\nJunction: ${escape(skipped.junction)}, port ${skipped.port}`;
+    if(skipped) return `<h2>No signal</h2>${escape(skipped.reason)}\nTrack: ${escape(skipped.track)}${skipped.junction === undefined ? '' : `\nJunction: ${escape(skipped.junction)}, port ${skipped.port}`}`;
 
     const track = layers.map ? nearestTrack(x, z, radius) : null;
     if(!track) return '';
