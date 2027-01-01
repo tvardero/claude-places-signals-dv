@@ -11,8 +11,8 @@
  * Inside stations:
  * - Mainline named yard tracks and passthrough tracks are signalled at both ends.
  * - Switches on the mainline and exits from other tracks onto it are signalled, and so are rail crossings.
- * - On the mainline a signal with less than a train length of track before it is dropped. Off the mainline one with
- *   less than a locomotive length moves back until it has that much.
+ * - On the mainline a signal with less than a train length of track before it is dropped, unless that track is a named
+ *   yard or passthrough track. Off the mainline one with less than a locomotive length moves back until it has that much.
  * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and trains run at medium
  *   speed or less up to the next signal.
  * Places where these rules cannot be met, or work against each other, are returned as problems.
@@ -113,10 +113,11 @@ export function placeSignals(map){
      * How long the track behind a signal is, up to the previous switch, the end of the line or, where they count, the
      * previous rail crossing.
      */
-    const trackBefore = (track, node, distance, withCrossings) => {
+    const trackBefore = (track, node, distance, withCrossings, passed = new Set()) => {
         const seen = new Set([track]);
         let t = track, to = node, from = distance, total = 0;
         for(;;){
+            passed.add(t);
             const behind = withCrossings ? crossingsBefore(t, to).filter(c => c > from) : [];
             if(behind.length) return total + Math.min(...behind) - from;
             total += Math.max(map.length[t] - from, 0);
@@ -194,9 +195,12 @@ export function placeSignals(map){
             const put = (d, why) => {
                 const {at, mast} = place(d);
                 if(inside){
-                    const length = trackBefore(t, to, d-travelled, true);
+                    const stretch = new Set();
+                    const length = trackBefore(t, to, d-travelled, true, stretch);
                     const needed = onMain ? v.trainLength : v.locoLength;
-                    if(length < needed){
+                    // A short mainline signal stays if its track is a named yard or a passthrough one.
+                    const kept = onMain && [...stretch].some(x => map.isNamedYard(x) || map.isPassthrough(x));
+                    if(length < needed && !kept){
                         if(!onMain) return d + length + step;
                         dropped.push({x: mast.x, z: mast.z, track: layout.tracks[t].name,
                             reason: `${rule}: ${Math.round(length)} m of mainline track before it, less than a train (${needed} m)`});
