@@ -17,8 +17,8 @@
  *   yard or passthrough track. Off the mainline one with less than a locomotive length moves back until it has that much.
  * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and either the track behind
  *   it leads to a dead end or trains run at medium speed or less up to the next signal.
- * - Anywhere, a signal with another for the same direction behind it on the track, with no switch between and at most a
- *   maximal block back, is dropped.
+ * - Anywhere, a signal with another for the same direction behind it on the track, with no switch between and within
+ *   the length its check looks at, is dropped.
  * Places where these rules cannot be met, or work against each other, are returned as problems.
  */
 
@@ -534,15 +534,18 @@ export function placeSignals(map){
         return found;
     };
 
-    // A signal with another one for the same direction behind it on the track, at most a maximal block back, is dropped
-    // for that one, as signals cannot tell of a train between them. Those farther back are settled first, so that a dropped signal drops no
+    // A signal with another one for the same direction behind it on the track, within the length its own check looks at,
+    // is dropped for that one. Those farther back are settled first, so that a dropped signal drops no
     // other.
     const settled = new Set();
     const settle = s => {
         if(settled.has(s)) return;
         settled.add(s);
         behindOnTrack(s).forEach(({other}) => settle(other));
-        if(!behindOnTrack(s).some(n => n.apart <= v.maxBlockLength)) return;
+        // The length this signal's check looks at.
+        const reach = s.inside ? (s.onMain ? v.trainLength : v.locoLength)
+            : s.signal.rule == 'end of a post road that holds a train' ? v.trainLength : v.minBlockLength;
+        if(!behindOnTrack(s).some(n => n.apart <= reach)) return;
         remove(s);
         dropped.push({x: s.signal.x, z: s.signal.z, track: s.signal.track,
             reason: `${s.signal.rule}: another signal for the same direction stands behind it on the track`});
