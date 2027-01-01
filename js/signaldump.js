@@ -1,0 +1,337 @@
+'use strict';
+
+/*
+ * Draws a SignalDump.json of the US Signals mod over the map: the signals, the places that got none,
+ * and which station, yard or post every track belongs to.
+ */
+
+import * as MapData from './mapdata.js';
+
+const storageKey = 'signalDump';
+
+const categories = {
+    Mainline: {label: 'Mainline', color: '#d0d0d0'},
+    Post: {label: 'Post', color: '#e050e0'},
+    Station: {label: 'Station road', color: '#3f8cff'},
+    Yard: {label: 'Yard', color: '#38c85a'},
+    ExtraYard: {label: 'Extra yard (A)', color: '#2fc8c0'},
+    Service: {label: 'Service', color: '#f0d020'},
+    Spur: {label: 'Spur', color: '#c08040'},
+    Abandoned: {label: 'Abandoned', color: '#e04030'},
+};
+
+/** Below this zoom signals are drawn as dots. */
+const iconZoom = 0.45;
+/** Below this zoom the places without a signal are not drawn. */
+const skippedZoom = 0.25;
+/** Screen pixels around the cursor that still count as pointing at something. */
+const hoverPixels = 10;
+
+const layers = {signals: true, skipped: false, map: true};
+
+let dump = null;
+
+export function initialize(){
+    const file = document.getElementById('dumpFile');
+    file.addEventListener('change', async () => {
+        if(file.files.length) await openFile(file.files[0]);
+        file.value = '';
+    });
+    document.getElementById('dumpClear').addEventListener('click', () => {
+        setDump(null);
+        localStorage.removeItem(storageKey);
+    });
+
+    const container = document.getElementById('mapContainer');
+    container.addEventListener('dragover', event => event.preventDefault());
+    container.addEventListener('drop', async event => {
+        event.preventDefault();
+        if(event.dataTransfer.files.length) await openFile(event.dataTransfer.files[0]);
+    });
+
+    for(const name in layers){
+        const input = document.getElementById('dumpLayer_'+name);
+        input.checked = layers[name];
+        input.addEventListener('change', () => {
+            layers[name] = input.checked;
+            MapData.view.dirty = true;
+        });
+    }
+
+    const key = document.getElementById('dumpKey');
+    for(const {label, color} of Object.values(categories)){
+        key.insertAdjacentHTML('beforeend', `<div><span class="dumpSwatch" style="background:${color}"></span> ${label}</div>`);
+    }
+
+    try{
+        const stored = localStorage.getItem(storageKey);
+        setDump(stored ? parse(stored) : null);
+    }catch(error){
+        console.log('Could not restore the signal dump', error);
+        setDump(null);
+    }
+}
+
+async function openFile(file){
+    try{
+        const text = await file.text();
+        setDump(parse(text));
+        try{
+            localStorage.setItem(storageKey, text);
+        }catch(error){
+            localStorage.removeItem(storageKey);
+            console.log('The signal dump is too large to keep for the next visit', error);
+        }
+    }catch(error){
+        document.getElementById('dumpStatus').textContent = `Could not read ${file.name}: ${error.message}`;
+    }
+}
+
+/** Reads the text of a dump and works out what drawing needs. Dumps of older mod builds have no tracks. */
+function parse(text){
+    const data = JSON.parse(text);
+    if(!Array.isArray(data.signals)) throw new Error('not a signal dump');
+
+    const tracks = (data.tracks ?? []).filter(track => track.points?.length > 1);
+    const stations = {};
+    const posts = {};
+    for(const track of tracks){
+        const xs = track.points.map(point => point[0]);
+        const zs = track.points.map(point => point[1]);
+        track.bounds = {minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs)};
+
+        if(track.station) accumulate(stations, track.station, track);
+        if(track.post >= 0) accumulate(posts, `P${track.post+1}`, track);
+    }
+
+    return {signals: data.signals, skipped: data.skipped ?? [], tracks, labels: [...centers(stations), ...centers(posts)]};
+}
+
+function accumulate(groups, name, track){
+    const group = groups[name] ??= {x: 0, z: 0, count: 0};
+    for(const [x, z] of track.points){
+        group.x += x;
+        group.z += z;
+        group.count++;
+    }
+}
+
+function centers(groups){
+    return Object.entries(groups).map(([name, group]) => ({name, x: group.x/group.count, z: group.z/group.count}));
+}
+
+function setDump(value){
+    dump = value;
+    let status = 'No dump loaded. Choose a file or drop it on the map.';
+    if(dump){
+        status = `${dump.signals.length} signals, ${dump.skipped.length} places without one, ${dump.tracks.length} tracks.`;
+        if(!dump.tracks.length) status += ' This dump has no station and post map: make a new one with a newer build of the mod.';
+    }
+    document.getElementById('dumpStatus').textContent = status;
+    MapData.view.dirty = true;
+}
+
+/** Station and post map, drawn over the tracks. */
+export function drawTracks(ctx, trackWidth){
+    if(!dump || !layers.map) return;
+
+    const view = MapData.view;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for(const track of dump.tracks){
+        ctx.beginPath();
+        for(const [x, z] of track.points) ctx.lineTo(view.convertX(x), view.convertY(z));
+        ctx.globalAlpha = 0.75;
+        ctx.lineWidth = Math.max(trackWidth*1.6, 4*view.pixelRatio);
+        ctx.strokeStyle = categories[track.category]?.color ?? '#fff';
+        ctx.stroke();
+
+        // The mainline through a station or to a platform.
+        if(track.mainline && track.category != 'Mainline' && track.category != 'Post'){
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = Math.max(trackWidth*0.4, view.pixelRatio);
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+/** Labels, places without a signal and the signals, drawn over the map's markers. */
+export function drawMarkers(ctx){
+    if(!dump) return;
+
+    const view = MapData.view;
+    const onScreen = (x, y) => x > -50 && y > -50 && x < ctx.canvas.width+50 && y < ctx.canvas.height+50;
+    ctx.save();
+
+    if(layers.map){
+        ctx.font = `bold ${14*view.pixelRatio}px "Noto Sans"`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3*view.pixelRatio;
+        ctx.strokeStyle = '#000';
+        ctx.fillStyle = '#fff';
+        for(const label of dump.labels){
+            const x = view.convertX(label.x);
+            const y = view.convertY(label.z);
+            ctx.strokeText(label.name, x, y);
+            ctx.fillText(label.name, x, y);
+        }
+    }
+
+    if(layers.skipped && view.scale >= skippedZoom){
+        ctx.strokeStyle = '#ff6060';
+        ctx.lineWidth = 2*view.pixelRatio;
+        const size = 4*view.pixelRatio;
+        for(const skipped of dump.skipped){
+            const x = view.convertX(skipped.x);
+            const y = view.convertY(skipped.z);
+            if(!onScreen(x, y)) continue;
+            ctx.beginPath();
+            ctx.moveTo(x-size, y-size);
+            ctx.lineTo(x+size, y+size);
+            ctx.moveTo(x+size, y-size);
+            ctx.lineTo(x-size, y+size);
+            ctx.stroke();
+        }
+    }
+
+    if(layers.signals){
+        for(const signal of dump.signals){
+            const x = view.convertX(signal.x);
+            const y = view.convertY(signal.z);
+            if(onScreen(x, y)) drawSignal(ctx, signal, x, y);
+        }
+    }
+
+    ctx.restore();
+}
+
+/**
+ * A diagram symbol: the foot at the signal's place, the heads towards the trains it is for. Masts stand on a
+ * stem, dwarfs do not.
+ */
+function drawSignal(ctx, signal, x, y){
+    const view = MapData.view;
+    const color = signal.kind == 'dwarf' ? '#40e0ff' : '#ffb020';
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#000';
+
+    if(view.scale < iconZoom){
+        ctx.lineWidth = view.pixelRatio;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3*view.pixelRatio, 0, Math.PI*2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        return;
+    }
+
+    // Up on the canvas is north, so after this the signal's trains run towards negative y.
+    ctx.rotate(signal.heading*Math.PI/180);
+    const unit = Math.min(Math.max(view.scale*2, 4), 7)*view.pixelRatio;
+    ctx.scale(unit, unit);
+
+    const stem = signal.kind == 'dwarf' ? 0.4 : 1.6;
+    const heads = Math.max(signal.heads ?? 1, 1);
+    for(const [width, style] of [[0.9, '#000'], [0.4, color]]){
+        ctx.lineWidth = width;
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+        ctx.moveTo(-0.8, 0);
+        ctx.lineTo(0.8, 0);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, stem);
+        ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 0.25;
+    for(let i=0; i<heads; i++){
+        ctx.beginPath();
+        ctx.arc(0, stem + 0.7 + i*1.4, 0.7, 0, Math.PI*2);
+        ctx.fill();
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+/** HTML about what is under the cursor, given in screen pixels, or '' if the dump has nothing there. */
+export function tooltip(cursorX, cursorY){
+    if(!dump) return '';
+
+    const view = MapData.view;
+    const x = view.unconvertX(cursorX);
+    const z = view.unconvertY(cursorY);
+    const radius = hoverPixels/view.scale;
+
+    const nearest = items => {
+        let best = null;
+        let bestDistance = radius;
+        for(const item of items){
+            const distance = Math.hypot(item.x-x, item.z-z);
+            if(distance <= bestDistance){
+                best = item;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    };
+
+    const signal = layers.signals ? nearest(dump.signals) : null;
+    if(signal) return [
+        `<h2>${escape(signal.name)}</h2>${signal.kind == 'dwarf' ? 'Dwarf' : 'Mast'}, ${signal.heads} head${signal.heads == 1 ? '' : 's'}${signal.restricting ? ', restricting' : ''}`,
+        `Track: ${escape(signal.track)}`,
+        `Stands by: ${escape(signal.standsBy)}`,
+        `Junction: ${escape(signal.junction)}, port ${signal.port}`,
+        `Rule: ${escape(signal.rule)}`,
+        `Kind because: ${escape(signal.kindReason)}${signal.lastResort ? ' (last resort)' : ''}`,
+        `DV Signals name: ${escape(signal.gameName ?? '?')}`,
+    ].join('\n');
+
+    const skipped = layers.skipped && view.scale >= skippedZoom ? nearest(dump.skipped) : null;
+    if(skipped) return `<h2>No signal</h2>${escape(skipped.reason)}\nTrack: ${escape(skipped.track)}\nJunction: ${escape(skipped.junction)}, port ${skipped.port}`;
+
+    const track = layers.map ? nearestTrack(x, z, radius) : null;
+    if(!track) return '';
+
+    return [
+        `<h2>${escape(categories[track.category]?.label ?? track.category)}</h2>"${escape(track.name)}"`,
+        track.station ? `Station: ${escape(track.station)}${track.yard ? `, ${escape(track.yard)} yard` : ''}` : null,
+        track.post >= 0 ? `Post: P${track.post+1}` : null,
+        `Mainline: ${track.mainline ? 'yes' : 'no'}`,
+    ].filter(line => line).join('\n');
+}
+
+function nearestTrack(x, z, radius){
+    let best = null;
+    let bestDistance = radius;
+    for(const track of dump.tracks){
+        const bounds = track.bounds;
+        if(x < bounds.minX-radius || x > bounds.maxX+radius || z < bounds.minZ-radius || z > bounds.maxZ+radius) continue;
+
+        for(let i=1; i<track.points.length; i++){
+            const [ax, az] = track.points[i-1];
+            const [bx, bz] = track.points[i];
+            const dx = bx-ax;
+            const dz = bz-az;
+            const along = Math.min(Math.max(((x-ax)*dx + (z-az)*dz)/(dx*dx + dz*dz || 1), 0), 1);
+            const distance = Math.hypot(ax + dx*along - x, az + dz*along - z);
+            if(distance <= bestDistance){
+                best = track;
+                bestDistance = distance;
+            }
+        }
+    }
+    return best;
+}
+
+function escape(value){
+    return String(value ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+}

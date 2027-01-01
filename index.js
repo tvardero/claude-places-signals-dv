@@ -8,6 +8,7 @@ import * as Config from './config.js';
 import * as MapData from './js/mapdata.js';
 import * as Legend from './legend.js';
 import * as Directions from './js/directions.js';
+import * as SignalDump from './js/signaldump.js';
 
 const mapContainer = document.getElementById('mapContainer');
 const mapCanvas = document.getElementById('mapCanvas');
@@ -32,6 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     mapNavigationSetup();
     Legend.initialize();
     Directions.initialize();
+    SignalDump.initialize();
     tooltipSetup();
 });
 
@@ -214,7 +216,7 @@ function tooltipSetup(){
 
     const tooltipUpdate = ts => {
         if(ts && tooltipDirty){
-            let tooltipContents = MapData.testTooltip(tooltipX, tooltipY);
+            let tooltipContents = SignalDump.tooltip(tooltipX, tooltipY) || MapData.testTooltip(tooltipX, tooltipY);
             if(tooltipContents != '' && !removeTooltip && !isNavigating){
                 tooltip.innerHTML = tooltipContents.replaceAll('\n','<br>');
                 let tooltipWidth = tooltip.clientWidth;
@@ -319,6 +321,7 @@ export function redrawMap(){
             mapctx.stroke();
         }
     }
+    SignalDump.drawTracks(mapctx, trackWidth);
     let curSprite;
     let spriteSize;
     let textMeasure;
@@ -506,6 +509,7 @@ export function redrawMap(){
             );
         }
     }
+    SignalDump.drawMarkers(mapctx);
     Directions.drawMarkers(mapctx);
     
     MapData.view.dirty = false;

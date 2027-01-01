@@ -6,3 +6,10 @@ A map to let you see the valley in more detail than the in-game map, featuring s
 
 ## Contribution Notes
 Please avoid using AI to generate code for pull requests. It makes it much more difficult to maintain and slows maintainence of features to a crawl. This project was built by hand with a specific architecture, AI may make functional code, but not sensible code.
+
+## Signal dump
+
+The "Signal dump" tab draws a `SignalDump.json` of the
+[US Signals mod](https://github.com/tvardero/tvardero.DerailValleyModsPublic) on the map: the signals, the places that got none and
+the station, yard or post of every track. In the game press "Dump signal placement" in the mod's options, then choose the file in the
+tab or drop it on the map. Pick the track layout in the settings that matches the save.
