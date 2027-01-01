@@ -6,6 +6,7 @@
  */
 
 import {buildLayout, distance} from './layout.js';
+import {placeSignals} from './signals.js';
 import {StationMap} from './stationmap.js';
 import {variables, passengerJobsPlatforms} from './variables.js';
 
@@ -78,7 +79,7 @@ export function simulate(trackData, passengerJobs, pois){
     const map = StationMap.build(layout, variables, platforms, servicePoints(pois));
 
     return {
-        signals: [],
+        signals: placeSignals(map),
         skipped: [],
         tracks: layout.tracks.map((track, i) => ({
             name: track.name,

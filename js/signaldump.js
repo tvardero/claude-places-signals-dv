@@ -418,10 +418,11 @@ export function tooltip(cursorX, cursorY){
     if(signal) return [
         `<h2>${escape(signal.name)}</h2>${signal.kind == 'dwarf' ? 'Dwarf' : 'Mast'}, ${signal.heads} head${signal.heads == 1 ? '' : 's'}${signal.restricting ? ', restricting' : ''}`,
         `Track: ${escape(signal.track)}`,
-        `Stands by: ${escape(signal.standsBy)}`,
-        `Junction: ${escape(signal.junction)}, port ${signal.port}`,
+        signal.standsBy === undefined ? null : `Stands by: ${escape(signal.standsBy)}`,
+        signal.junction === undefined ? null : `Junction: ${escape(signal.junction)}, port ${signal.port}`,
         `Rule: ${escape(signal.rule)}`,
-        `Kind because: ${escape(signal.kindReason)}${signal.lastResort ? ' (last resort)' : ''}`,
+        signal.kindReason === undefined ? null : `Kind because: ${escape(signal.kindReason)}${signal.lastResort ? ' (last resort)' : ''}`,
+        signal.note === undefined ? null : `Note: ${escape(signal.note)}`,
         signal.gameName === undefined ? null : `DV Signals name: ${escape(signal.gameName ?? '?')}`,
     ].filter(line => line).join('\n') + movedText(signal);
 

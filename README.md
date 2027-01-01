@@ -15,8 +15,9 @@ the station, yard or post of every track. In the game press "Dump signal placeme
 tab or drop it on the map. Pick the track layout in the settings that matches the save.
 
 "Simulated placement" in the same tab runs a JavaScript copy of the mod's station map (`js/sim/`, taken from mod commit 066c2a5
-and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. The simulated
-signal placement is archived on the branch `archive/us-signal-placement`, so no signals are simulated. The mod's
-mainline detection is archived on `archive/us-mainline`; for now the mainline is the open line, the posts and the passenger and
+and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. Signals
+(`js/sim/signals.js`) are placed only outside stations so far: before every post entry, at both ends of post roads that hold
+a train, and at every station entry; spurs have none. The mod's older placement is archived on
+`archive/us-signal-placement`, and its mainline detection is archived on `archive/us-mainline`; for now the mainline is the open line, the posts and the passenger and
 passthrough tracks, and every way between station entries. The numbers are set in the
 tab and their defaults are in `js/sim/variables.js`.
