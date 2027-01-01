@@ -135,6 +135,34 @@ export function placeSignals(map){
         }
     };
 
+    /**
+     * How far back from a signal a train stays clear of other tracks: up to where the legs of the switch behind it, or a
+     * track crossing it, come too near, or where the track before it ends.
+     */
+    const clearBefore = (track, node, distance) => {
+        const passed = new Set();
+        const length = trackBefore(track, node, distance, true, passed);
+
+        const stretch = [...passed];
+        const last = stretch[stretch.length-1];
+        const far = stretch.length > 1
+            ? map.other(last, map.ends[stretch[stretch.length-2]].find(n => map.ends[last].includes(n)))
+            : map.other(track, node);
+        const own = new Set([...passed, ...ahead(last, far), ...ahead(track, node)]);
+
+        let t = track, to = node, from = distance;
+        for(let back=0, i=0; back<length; back+=step, from+=step){
+            while(from > map.length[t] && i+1 < stretch.length){
+                from -= map.length[t];
+                to = map.other(t, to);
+                t = stretch[++i];
+            }
+            const at = pointBefore(t, to, from);
+            if(near(at, at.y, v.trainWidth, own)) return back;
+        }
+        return length;
+    };
+
     const isThere = (t, to, d) => (standing.get(t+','+to) ?? []).some(s => Math.abs(s.d - d) < sameSignal);
 
     const add = (t, to, d, dwarf, rule, why, mast, at, extra) => {
@@ -198,7 +226,9 @@ export function placeSignals(map){
                 const {at, mast} = place(d);
                 if(inside){
                     const stretch = new Set();
-                    const length = trackBefore(t, to, d-travelled, true, stretch);
+                    let length = trackBefore(t, to, d-travelled, true, stretch);
+                    // Off the mainline the locomotive has to stand clear of the switch or crossing behind it too.
+                    if(!onMain) length = clearBefore(t, to, d-travelled);
                     const needed = onMain ? v.trainLength : v.locoLength;
                     // A short mainline signal stays if its track is a named yard or a passthrough one.
                     const kept = onMain && [...stretch].some(x => map.isNamedYard(x) || map.isPassthrough(x));
