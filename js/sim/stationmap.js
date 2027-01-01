@@ -31,7 +31,7 @@ function parse(name){
 }
 
 export class StationMap {
-    /** Passenger platform tracks besides those named "-LP". Not read yet. */
+    /** Passenger platform tracks besides those named "-LP". */
     platforms = new Set();
 
     /** Tracks with a service point on them, set before the tracks are sorted. */
@@ -86,9 +86,16 @@ export class StationMap {
         return info.category == 'Mainline' || info.category == 'Post';
     }
 
-    /** To begin with, the mainline is the tracks sorted as mainline and the posts. */
+    /**
+     * To begin with, the mainline is the tracks sorted as mainline, the posts, and the outbound and passenger tracks, with
+     * the storage tracks if trains are to depart from them. No way between them is searched for yet.
+     */
     findMainline(){
-        for(const info of this.tracks) info.mainline = StationMap.openLine(info);
+        const uses = new Set(['O', 'LP']);
+        if(this.variables.departFromStorage) uses.add('S').add('SP');
+        this.tracks.forEach((info, t) => {
+            info.mainline = StationMap.openLine(info) || uses.has(this.parsed[t].usage) || this.platforms.has(t);
+        });
     }
 
     /** Gives the two ends of every track the number of the point where they are. */
