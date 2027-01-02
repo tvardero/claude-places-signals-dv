@@ -22,7 +22,7 @@ mod's dump does not say which way they face.
 and changed since) on the map's track data. It is a throwaway to try out rules and is not kept in step with the mod. Signals
 (`js/sim/signals.js`) outside stations are placed before every post entry, at both ends of post roads that hold
 a train, and at every station entry; spurs have none. A signal is then dropped if the track before it is shorter than a
-minimal block (entry signals) or a train (inside posts). Inside stations, every segment of at least 100 m of the mainline yard and passthrough tracks, mainline
+minimal block (entry signals) or a train (inside posts). Inside stations, every segment of at least 130 m of the mainline yard and passthrough tracks, mainline
 switches, exits onto the mainline and all rail crossings are signalled; off the mainline the signals are dwarfs. Red circles mark where these rules cannot be met or work against
 each other. Distants and intermediate (ABS) signals of the open line
 (`js/sim/blocks.js`) are a copy of the mod's `BlockPlanner.cs`, with 3 or 4 state block signalling chosen in the tab. A line with signals for both
