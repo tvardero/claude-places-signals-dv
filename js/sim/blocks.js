@@ -110,6 +110,8 @@ export function placeBlockSignals(map, homes, near){
         const tracks = [];
         const seen = new Set();
         let track = signal.t, away = signal.away, i = signal.point, walked = 0;
+        /** How far back the first switch is, spur switches included. */
+        let toSwitch = Infinity;
 
         while(StationMap.openLine(map.tracks[track]) && !seen.has(track+','+away)){
             seen.add(track+','+away);
@@ -138,6 +140,7 @@ export function placeBlockSignals(map, homes, near){
 
             let next = away ? layout.tracks[track].end : layout.tracks[track].start;
             if(next?.sw !== undefined){
+                toSwitch = Math.min(toSwitch, walked);
                 const port = through(next);
                 if(!port) break;
                 track = port.track;
@@ -150,7 +153,7 @@ export function placeBlockSignals(map, homes, near){
             i = away ? 0 : layout.tracks[track].points.length-1;
         }
 
-        return {spots, tracks, length: walked};
+        return {spots, tracks, length: walked, toSwitch};
     };
 
     const lengthBetween = (track, from, to) => {
@@ -240,12 +243,16 @@ export function placeBlockSignals(map, homes, near){
     const addDistant = (home, spot) => add(spot, {kind: 'distant', name: home.signal.name,
         rule: `${Math.round(spot.distance)} m before ${home.signal.name}`});
 
+    /** Whether a distant may stand beside this track: one of the open line, not of a post. */
+    const takesDistant = track => map.tracks[track].category == 'Mainline';
+
     /** The place nearest to a boundary, between the two given, where a signal is clear of other tracks. */
-    const boundary = (stretch, at, earliest, latest, bothSides) => stretch.spots
+    const boundary = (stretch, at, earliest, latest, bothSides, distant) => stretch.spots
         .filter(s => stretch.length - s.distance >= earliest && stretch.length - s.distance <= latest)
         .sort((a, b) => Math.abs(stretch.length - a.distance - at) - Math.abs(stretch.length - b.distance - at))
         // With signals for both directions, one stands on each side of the track.
-        .find(spot => clear(spot) && (!bothSides || clear({...spot, away: !spot.away})));
+        .find(spot => (!distant || takesDistant(spot.track)) && clear(spot)
+            && (!bothSides || clear({...spot, away: !spot.away})));
 
     /** The compass direction from the beginning of a stretch to its signal. */
     const compass = (stretch, home) => {
@@ -270,7 +277,8 @@ export function placeBlockSignals(map, homes, near){
         for(let k=1; k<count; k++){
             const earliest = previous + (k == 1 ? v.minBlockLength : innerBlock);
             const latest = end - v.minBlockLength - (count-1-k)*innerBlock;
-            const spot = boundary(stretch, from + endBlock + (k-1)*inner, earliest, latest, bothSides);
+            // Of two blocks, the place between is a distant's.
+            const spot = boundary(stretch, from + endBlock + (k-1)*inner, earliest, latest, bothSides, count == 2);
             if(!spot) return null;
             placed.push(spot);
             previous = stretch.length - spot.distance;
@@ -295,12 +303,12 @@ export function placeBlockSignals(map, homes, near){
     /** A distant for a stretch of one block. */
     const distant = (home, stretch) => {
         // It keeps the smallest distance to the signals behind it, on whichever way they are.
-        const limit = Math.min(v.distantMaxDistance, signalBehind(home) - v.distantMinDistance);
+        const limit = Math.min(v.distantMaxDistance, signalBehind(home) - v.distantMinDistance, stretch.toSwitch);
         for(let i=stretch.spots.length-1; i>=0; i--){
             const spot = stretch.spots[i];
             if(spot.distance > limit) continue;
             if(spot.distance < v.distantMinDistance) break;
-            if(!clear(spot)) continue;
+            if(!takesDistant(spot.track) || !clear(spot)) continue;
             addDistant(home, spot);
             break;
         }
@@ -341,7 +349,7 @@ export function placeBlockSignals(map, homes, near){
     const build = (i, count, places) => {
         const home = homes[i], stretch = stretches.get(i);
         if(count > 2) line(home, stretch, places);
-        else if(count == 2) addDistant(home, places[0]);
+        else if(count == 2 && places[0].distance <= stretch.toSwitch) addDistant(home, places[0]);
         else distant(home, stretch);
     };
 
