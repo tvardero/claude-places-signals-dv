@@ -9,12 +9,13 @@
  * - Then entry signals with less than a minimal block of track before them are dropped, and those inside posts with
  *   less than a train length of it.
  * Inside stations:
- * - Mainline passthrough tracks are signalled at both ends, and so is every segment that long of a mainline named yard
- *   track.
+ * - Every segment at least as long as a passthrough track of a mainline named yard or passthrough track is signalled
+ *   at both ends. Switches and crossings cut a track into segments.
  * - Switches on the mainline are signalled, except a station's entry switches and yard switches. Exits from other tracks
- *   onto the mainline and rail crossings are signalled, the latter not on named yard or passthrough tracks.
- * - On the mainline a signal with less than a train length of track before it is dropped, unless that track is a named
- *   yard or passthrough track. Off the mainline one with less than a locomotive length moves back until it has that much.
+ *   onto the mainline and all rail crossings are signalled.
+ * - On the mainline a signal with less than a train length of track before it is dropped, or on a named yard or
+ *   passthrough track with less than a passthrough track length. Off the mainline one with less than a locomotive
+ *   length moves back until it has that much.
  * - Signals off the mainline are dwarfs. A mainline one is a dwarf where a mast has no room and either the track behind
  *   it leads to a dead end or trains run at medium speed or less up to the next signal.
  * - Anywhere, a signal with another for the same direction behind it on the track, with no switch between and within
@@ -169,6 +170,10 @@ export function placeSignals(map){
         return length;
     };
 
+    /** How much track a signal inside a station needs before it. */
+    const mainlineNeeds = (t, onMain) => !onMain ? v.locoLength
+        : map.isNamedYard(t) || map.isPassthrough(t) ? v.passthroughLength : v.trainLength;
+
     const isThere = (t, to, d) => (standing.get(t+','+to) ?? []).some(s => Math.abs(s.d - d) < sameSignal);
 
     const add = (t, to, d, dwarf, rule, why, mast, at, extra) => {
@@ -228,17 +233,14 @@ export function placeSignals(map){
             const put = (d, why) => {
                 const {at, mast} = place(d);
                 if(inside){
-                    const stretch = new Set();
-                    let length = trackBefore(t, to, d-travelled, true, stretch);
+                    let length = trackBefore(t, to, d-travelled, true);
                     // Off the mainline the locomotive has to stand clear of the switch or crossing behind it too.
                     if(!onMain) length = clearBefore(t, to, d-travelled);
-                    const needed = onMain ? v.trainLength : v.locoLength;
-                    // A short mainline signal stays if its track is a named yard or a passthrough one.
-                    const kept = onMain && [...stretch].some(x => map.isNamedYard(x) || map.isPassthrough(x));
-                    if(length < needed && !kept){
+                    const needed = mainlineNeeds(t, onMain);
+                    if(length < needed){
                         if(!onMain) return d + length + step;
                         dropped.push({x: mast.x, z: mast.z, track: layout.tracks[t].name,
-                            reason: `${rule}: ${Math.round(length)} m of mainline track before it, less than a train (${needed} m)`});
+                            reason: `${rule}: ${Math.round(length)} m of mainline track before it, less than ${needed} m`});
                         return null;
                     }
                 }
@@ -349,25 +351,17 @@ export function placeSignals(map){
         }));
     }
 
-    // Passthrough tracks of stations' mainline.
+    // Named yard and passthrough tracks of the mainline. Switches and crossings cut one into segments, and each segment
+    // at least as long as a passthrough track is signalled.
     const passthrough = t => inStation(t) && map.tracks[t].mainline && map.isPassthrough(t);
-    const yardDone = new Set();
-    for(let first=0; first<map.count; first++){
-        if(!passthrough(first) || yardDone.has(first)) continue;
-        const {ends} = road(first, yardDone, passthrough);
-        for(const [t, node] of ends){
-            if(leads(t, node)) stand(t, node, 'mainline yard or passthrough track', {inside: true});
-        }
-    }
-
-    // Named yard tracks of the mainline. Switches and crossings cut one into segments, and each segment at least as long
-    // as a passthrough track is signalled.
     const segments = [];
     const cut = new Set();
     for(let first=0; first<map.count; first++){
         const name = layout.tracks[first].name;
-        const same = t => layout.tracks[t].name == name && inStation(t) && map.tracks[t].mainline;
-        if(!map.isNamedYard(first) || !same(first) || cut.has(first)) continue;
+        const same = map.isNamedYard(first)
+            ? t => layout.tracks[t].name == name && inStation(t) && map.tracks[t].mainline
+            : passthrough;
+        if(!(map.isNamedYard(first) || map.isPassthrough(first)) || !same(first) || cut.has(first)) continue;
         const {ends} = road(first, cut, same);
 
         // From one end of the road to the other, each end of a segment with how far it is before the node faced.
@@ -432,10 +426,9 @@ export function placeSignals(map){
         }
     }
 
-    // Rail crossings of stations, from both sides. Named yard tracks and passthrough tracks are not signalled for them,
-    // only the track that crosses them.
+    // Rail crossings of stations, on both tracks and from both sides.
     for(const [t, list] of crossings){
-        if(!inStation(t) || map.isNamedYard(t) || map.isPassthrough(t)) continue;
+        if(!inStation(t)) continue;
         for(const c of list){
             stand(t, map.ends[t][1], 'rail crossing', {inside: true, start: map.length[t]-c});
             stand(t, map.ends[t][0], 'rail crossing', {inside: true, start: c});
@@ -545,7 +538,7 @@ export function placeSignals(map){
         settled.add(s);
         behindOnTrack(s).forEach(({other}) => settle(other));
         // The length this signal's check looks at.
-        const reach = s.inside ? (s.onMain ? v.trainLength : v.locoLength)
+        const reach = s.inside ? mainlineNeeds(s.t, s.onMain)
             : s.signal.rule == 'end of a post road that holds a train' ? v.trainLength : v.minBlockLength;
         if(!behindOnTrack(s).some(n => n.apart <= reach)) return;
         remove(s);
