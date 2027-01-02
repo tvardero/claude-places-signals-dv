@@ -21,6 +21,8 @@ export const variables = {
     minBlockLength: 600,
     /** Longer blocks are to be split for ABS. */
     maxBlockLength: 1500,
+    /** The least distance along the track between a signal and the switch it stands before. */
+    minJunctionClearance: 1.5,
     trainWidth: 3.5,
     /** A "--" track at least this long is a passthrough track, a shorter one is a piece of a ladder. */
     passthroughLength: 130,

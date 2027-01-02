@@ -199,6 +199,24 @@ export function placeSignals(map){
      * Outside stations they are masts. Inside them, `start` is how far before the node to begin, the kind follows from the
      * mainline, and the track before the signal is checked.
      */
+    /**
+     * How far past a node a train on this track comes to a switch: nothing if the node is one. Infinity if the track
+     * ends first, and the minimal junction clearance or more if the switch is at least that far.
+     */
+    const switchAhead = (track, node) => {
+        const seen = new Set([track]);
+        let t = track, at = node, distance = 0;
+        while(map.touching[at].length == 2 && distance < v.minJunctionClearance){
+            const next = map.touching[at].find(o => o != t);
+            if(seen.has(next)) break;
+            seen.add(next);
+            distance += map.length[next];
+            t = next;
+            at = map.other(next, at);
+        }
+        return map.touching[at].length > 2 || distance >= v.minJunctionClearance ? distance : Infinity;
+    };
+
     const stand = (first, node, rule, {inside = false, start = 0, forceDwarf = false} = {}) => {
         if(unsignalled(first)){
             if(map.tracks[first].category == 'Spur' && rule == 'before a post entry'){
@@ -287,7 +305,7 @@ export function placeSignals(map){
                 problems.push({x: mast.x, z: mast.z, text: `${rule}: no place with enough track before it`});
             }
         };
-        goBack(first, node, 0, new Set(), null, start);
+        goBack(first, node, 0, new Set(), null, Math.max(start, v.minJunctionClearance - switchAhead(first, node)));
     };
 
     const post = t => map.tracks[t].post;

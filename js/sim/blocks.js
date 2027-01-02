@@ -110,8 +110,8 @@ export function placeBlockSignals(map, homes, near){
         const tracks = [];
         const seen = new Set();
         let track = signal.t, away = signal.away, i = signal.point, walked = 0;
-        /** How far back the first switch is, spur switches included. */
-        let toSwitch = Infinity;
+        /** How far back the switches on the way are, spur switches included. */
+        const switches = [];
 
         while(StationMap.openLine(map.tracks[track]) && !seen.has(track+','+away)){
             seen.add(track+','+away);
@@ -140,7 +140,7 @@ export function placeBlockSignals(map, homes, near){
 
             let next = away ? layout.tracks[track].end : layout.tracks[track].start;
             if(next?.sw !== undefined){
-                toSwitch = Math.min(toSwitch, walked);
+                switches.push(walked);
                 const port = through(next);
                 if(!port) break;
                 track = port.track;
@@ -153,7 +153,7 @@ export function placeBlockSignals(map, homes, near){
             i = away ? 0 : layout.tracks[track].points.length-1;
         }
 
-        return {spots, tracks, length: walked, toSwitch};
+        return {spots, tracks, length: walked, switches, toSwitch: switches[0] ?? Infinity};
     };
 
     const lengthBetween = (track, from, to) => {
@@ -243,6 +243,13 @@ export function placeBlockSignals(map, homes, near){
     const addDistant = (home, spot) => add(spot, {kind: 'distant', name: home.signal.name,
         rule: `${Math.round(spot.distance)} m before ${home.signal.name}`});
 
+    /**
+     * Whether a signal at this place keeps the minimal junction clearance to the switches of the stretch. For the other
+     * direction the switch ahead is on the other side of the signal.
+     */
+    const clearOfSwitches = (stretch, spot, bothSides) => !stretch.switches.some(s =>
+        Math.abs(spot.distance - s) < v.minJunctionClearance && (bothSides || spot.distance >= s));
+
     /** Whether a distant may stand beside this track: one of the open line, not of a post. */
     const takesDistant = track => map.tracks[track].category == 'Mainline';
 
@@ -251,7 +258,7 @@ export function placeBlockSignals(map, homes, near){
         .filter(s => stretch.length - s.distance >= earliest && stretch.length - s.distance <= latest)
         .sort((a, b) => Math.abs(stretch.length - a.distance - at) - Math.abs(stretch.length - b.distance - at))
         // With signals for both directions, one stands on each side of the track.
-        .find(spot => (!distant || takesDistant(spot.track)) && clear(spot)
+        .find(spot => (!distant || takesDistant(spot.track)) && clearOfSwitches(stretch, spot, bothSides) && clear(spot)
             && (!bothSides || clear({...spot, away: !spot.away})));
 
     /** The compass direction from the beginning of a stretch to its signal. */
@@ -308,7 +315,7 @@ export function placeBlockSignals(map, homes, near){
             const spot = stretch.spots[i];
             if(spot.distance > limit) continue;
             if(spot.distance < v.distantMinDistance) break;
-            if(!takesDistant(spot.track) || !clear(spot)) continue;
+            if(!takesDistant(spot.track) || !clearOfSwitches(stretch, spot, false) || !clear(spot)) continue;
             addDistant(home, spot);
             break;
         }
