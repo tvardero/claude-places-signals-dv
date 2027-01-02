@@ -8,6 +8,8 @@
  *   the smallest one, which it also keeps to every signal behind it.
  * - A stretch of two blocks has a distant where they meet.
  * - A longer one has an intermediate signal at every block boundary.
+ * A line with signals for both directions is split once: the boundaries are the same places for both, with the signals
+ * back to back, and the blocks of both are at least as long as said.
  */
 
 import {distance} from './layout.js';
@@ -57,6 +59,11 @@ export function placeBlockSignals(map, homes, near){
         }
         return null;
     };
+    // In the mod's order, by switch and side: of two directions sharing a line, the first one's places are split.
+    const order = s => nextSwitch(s)?.key.split(',').map(Number) ?? [-1, 0];
+    homes = homes.map(home => ({home, key: order(home)}))
+        .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1])
+        .map(x => x.home);
     // Of several signals before one switch, the nearest to it is the switch's own. The others are advance signals.
     const sides = homes.map(nextSwitch);
     const nearest = new Map();
@@ -99,6 +106,8 @@ export function placeBlockSignals(map, homes, near){
      */
     const behind = signal => {
         const spots = [];
+        /** The tracks of the stretch: how much of each is past the signal, and how far back the walk comes to it. */
+        const tracks = [];
         const seen = new Set();
         let track = signal.t, away = signal.away, i = signal.point, walked = 0;
 
@@ -106,6 +115,10 @@ export function placeBlockSignals(map, homes, near){
             seen.add(track+','+away);
             const points = layout.tracks[track].points;
             const taken = signalsOn(track, away);
+            const from = walked;
+            // How much of the track is nearer to the switch or end ahead than where the walk starts.
+            const near = tracks.length ? 0
+                : away ? lengthBetween(track, 0, signal.point) : lengthBetween(track, signal.point, points.length-1);
             let previous = points[i], blocked = false;
 
             for(; i >= 0 && i < points.length; i += away ? 1 : -1){
@@ -120,6 +133,7 @@ export function placeBlockSignals(map, homes, near){
                     spots.push({track, point: i, away, distance: walked});
                 }
             }
+            tracks.push({track, away, near, from});
             if(blocked) break;
 
             let next = away ? layout.tracks[track].end : layout.tracks[track].start;
@@ -136,7 +150,7 @@ export function placeBlockSignals(map, homes, near){
             i = away ? 0 : layout.tracks[track].points.length-1;
         }
 
-        return {spots, length: walked};
+        return {spots, tracks, length: walked};
     };
 
     const lengthBetween = (track, from, to) => {
@@ -227,10 +241,11 @@ export function placeBlockSignals(map, homes, near){
         rule: `${Math.round(spot.distance)} m before ${home.signal.name}`});
 
     /** The place nearest to a boundary, between the two given, where a signal is clear of other tracks. */
-    const boundary = (stretch, at, earliest, latest) => stretch.spots
+    const boundary = (stretch, at, earliest, latest, bothSides) => stretch.spots
         .filter(s => stretch.length - s.distance >= earliest && stretch.length - s.distance <= latest)
         .sort((a, b) => Math.abs(stretch.length - a.distance - at) - Math.abs(stretch.length - b.distance - at))
-        .find(clear);
+        // With signals for both directions, one stands on each side of the track.
+        .find(spot => clear(spot) && (!bothSides || clear({...spot, away: !spot.away})));
 
     /** The compass direction from the beginning of a stretch to its signal. */
     const compass = (stretch, home) => {
@@ -241,23 +256,31 @@ export function placeBlockSignals(map, homes, near){
         return ['N', 'E', 'S', 'W'][Math.round(degrees/90) % 4];
     };
 
-    /** Puts a signal at every boundary between the blocks, evenly if the end blocks are then long enough. */
-    const intermediates = (home, stretch, count) => {
-        const length = stretch.length;
-        const end = Math.max(v.minBlockLength, length/count);
-        const inner = (length - 2*end)/(count-2);
+    /**
+     * The places between `count` blocks, evenly if the end blocks are then long enough, in the order a train comes to
+     * them, or null if they do not fit. The blocks are spread from `from` to `to`, the places are between `start` and
+     * `end`, all measured along the stretch.
+     */
+    const boundaries = (stretch, count, {start, end, from, to}, bothSides) => {
+        const endBlock = Math.max(v.minBlockLength, (to - from)/count);
+        const inner = count > 2 ? (to - from - 2*endBlock)/(count-2) : 0;
         const placed = [];
-        let previous = 0;
+        let previous = start;
 
         for(let k=1; k<count; k++){
             const earliest = previous + (k == 1 ? v.minBlockLength : innerBlock);
-            const latest = length - v.minBlockLength - (count-1-k)*innerBlock;
-            const spot = boundary(stretch, end + (k-1)*inner, earliest, latest);
-            if(!spot) return false;
+            const latest = end - v.minBlockLength - (count-1-k)*innerBlock;
+            const spot = boundary(stretch, from + endBlock + (k-1)*inner, earliest, latest, bothSides);
+            if(!spot) return null;
             placed.push(spot);
-            previous = length - spot.distance;
+            previous = stretch.length - spot.distance;
         }
+        return placed;
+    };
 
+    /** An intermediate signal at every boundary of a stretch. */
+    const line = (home, stretch, placed) => {
+        const length = stretch.length;
         const station = stationBehind(home);
         const origin = `${station?.name ?? 'ML'} ${compass(stretch, home)}`;
         for(const spot of placed){
@@ -267,7 +290,6 @@ export function placeBlockSignals(map, homes, near){
             add(spot, {kind: 'intermediate', name: `${origin} ${number}`, number, home: home.signal.name,
                 rule: `block signal before ${home.signal.name}, ${Math.round(spot.distance)} m from it`});
         }
-        return true;
     };
 
     /** A distant for a stretch of one block. */
@@ -284,20 +306,73 @@ export function placeBlockSignals(map, homes, near){
         }
     };
 
+    const stretches = new Map();
     homes.forEach((home, i) => {
         // Of two signals before one switch, only the first a train meets is announced.
         if(!advance(i) && sides[i] && advanced.has(sides[i].key)) return;
-
-        const stretch = behind(home);
-        const ends = 2*v.minBlockLength;
-        let count = stretch.length < ends ? 1 : 2 + Math.floor((stretch.length - ends)/innerBlock);
-        while(count > 2 && !intermediates(home, stretch, count)) count--;
-        if(count > 2) return;
-
-        const middle = count == 2 && boundary(stretch, stretch.length/2, v.minBlockLength, stretch.length - v.minBlockLength);
-        if(middle) addDistant(home, middle);
-        else distant(home, stretch);
+        stretches.set(i, behind(home));
     });
+
+    /**
+     * The stretch for the other direction over the same line as this one, which shares more than half of the shorter of
+     * the two: its signal, and the distance back from either signal to a place added to the one from the other.
+     */
+    const partnerOf = (i, stretch) => {
+        let best = null, most = 0;
+        for(const [other, far] of stretches){
+            for(const a of stretch.tracks){
+                for(const b of far.tracks){
+                    if(a.track != b.track || a.away == b.away) continue;
+                    // Back from one signal the track is entered at its start, back from the other at its end.
+                    const turn = a.from - a.near + b.from - b.near + map.length[a.track];
+                    const shared = Math.min(stretch.length, turn) - Math.max(0, turn - far.length);
+                    if(shared > most && shared > Math.min(stretch.length, far.length)/2){
+                        most = shared;
+                        best = {other, turn};
+                    }
+                }
+            }
+        }
+        return best;
+    };
+    const partners = new Map([...stretches].map(([i, stretch]) => [i, partnerOf(i, stretch)]));
+
+    /** Builds what a stretch of `count` blocks gets. */
+    const build = (i, count, places) => {
+        const home = homes[i], stretch = stretches.get(i);
+        if(count > 2) line(home, stretch, places);
+        else if(count == 2) addDistant(home, places[0]);
+        else distant(home, stretch);
+    };
+
+    for(const [i, stretch] of stretches){
+        const own = partners.get(i);
+        const partner = own && partners.get(own.other)?.other == i ? own : null;
+        // A shared line is split when the first of its two is come to.
+        if(partner && partner.other < i) continue;
+
+        const length = stretch.length;
+        // Places along the stretch: what both directions share, and what the blocks are spread evenly over.
+        let span = {start: 0, end: length, from: 0, to: length};
+        if(partner){
+            const otherHome = length - partner.turn;
+            const otherFar = otherHome + stretches.get(partner.other).length;
+            span = {start: Math.max(0, otherHome), end: Math.min(length, otherFar),
+                from: otherHome/2, to: (length + otherFar)/2};
+        }
+
+        const shared = span.end - span.start;
+        let count = shared < 2*v.minBlockLength ? 1 : 2 + Math.floor((shared - 2*v.minBlockLength)/innerBlock);
+        let places = null;
+        while(count > 1 && !(places = boundaries(stretch, count, span, partner !== null))) count--;
+
+        build(i, count, places);
+        // The same places seen by the other direction, in the order its trains come to them.
+        if(partner){
+            build(partner.other, count, places?.toReversed()
+                .map(s => ({...s, away: !s.away, distance: partner.turn - s.distance})));
+        }
+    }
 
     return found;
 }

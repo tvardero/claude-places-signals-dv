@@ -25,7 +25,8 @@ a train, and at every station entry; spurs have none. A signal is then dropped i
 minimal block (entry signals) or a train (inside posts). Inside stations, mainline yard and passthrough tracks, mainline
 switches, exits onto the mainline and rail crossings are signalled; off the mainline the signals are dwarfs. Red circles mark where these rules cannot be met or work against
 each other. Distants and intermediate (ABS) signals of the open line
-(`js/sim/blocks.js`) are a copy of the mod's `BlockPlanner.cs`, with 3 or 4 state block signalling chosen in the tab. The mod's older placement is archived on
+(`js/sim/blocks.js`) are a copy of the mod's `BlockPlanner.cs`, with 3 or 4 state block signalling chosen in the tab. A line with signals for both
+directions is split at the same places for both. The mod's older placement is archived on
 `archive/us-signal-placement`, and its mainline detection is archived on `archive/us-mainline`; for now the mainline is the open line, the posts and the passenger and
 passthrough tracks, and every way between station entries. The numbers are set in the
 tab and their defaults are in `js/sim/variables.js`.
